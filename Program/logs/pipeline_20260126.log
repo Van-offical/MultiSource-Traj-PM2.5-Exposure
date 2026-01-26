@@ -1,0 +1,56 @@
+2026-01-26 16:51:38,437 - pipeline - INFO - 开始执行活动序列生成主流程...
+2026-01-26 16:51:38,438 - pipeline - INFO - 正在加载轨迹数据: ..\Data\yjmob100k-dataset1-subset-10000x7-filled-8000user.csv
+2026-01-26 16:51:39,702 - pipeline - INFO - 数据加载完成，共 8000 个用户
+2026-01-26 16:51:39,703 - pipeline - INFO - 正在进行轨迹点聚类处理...
+2026-01-26 16:52:47,972 - pipeline - INFO - 轨迹点聚类处理完成
+2026-01-26 16:52:52,621 - pipeline - INFO - 聚类后的数据已保存至: ..\Data\yjmob100k-dataset1-subset-10000x7-filled-fin-20260126_165247.csv
+2026-01-26 16:52:52,621 - pipeline - INFO - 正在将轨迹转换为活动序列...
+2026-01-26 16:54:23,914 - pipeline - INFO - 开始执行活动序列生成主流程...
+2026-01-26 16:54:23,915 - pipeline - INFO - 正在加载轨迹数据: ..\Data\yjmob100k-dataset1-subset-10000x7-filled-8000user.csv
+2026-01-26 16:54:25,037 - pipeline - INFO - 数据加载完成，共 8000 个用户
+2026-01-26 16:54:25,038 - pipeline - INFO - 正在进行轨迹点聚类处理...
+2026-01-26 16:55:33,678 - pipeline - INFO - 轨迹点聚类处理完成
+2026-01-26 16:55:38,353 - pipeline - INFO - 聚类后的数据已保存至: ..\Data\yjmob100k-dataset1-subset-10000x7-filled-fin-20260126_165533.csv
+2026-01-26 16:55:38,353 - pipeline - INFO - 正在将轨迹转换为活动序列...
+2026-01-26 16:58:28,838 - pipeline - INFO - 轨迹转活动序列完成
+2026-01-26 16:58:29,042 - pipeline - INFO - 活动序列已保存至: ..\Data\activity-sequences-20260126_165828.csv
+2026-01-26 16:58:29,044 - pipeline - INFO - 正在对活动序列进行聚类...
+2026-01-26 16:58:29,044 - pipeline - INFO - 正在计算距离矩阵...
+2026-01-26 17:00:05,488 - pipeline - INFO - 距离矩阵已保存至: ..\Data\dist_matrix_20260126_165846.csv
+2026-01-26 17:00:05,488 - pipeline - INFO - 正在执行聚类...
+2026-01-26 17:00:37,829 - pipeline - INFO - 最佳聚类数量: 3
+2026-01-26 17:00:37,829 - pipeline - INFO - 聚类 0: 2225 个序列
+2026-01-26 17:00:37,829 - pipeline - INFO - 聚类 1: 3050 个序列
+2026-01-26 17:00:37,831 - pipeline - INFO - 聚类 2: 2725 个序列
+2026-01-26 17:00:37,909 - pipeline - INFO - 聚类 0 的结果已保存至: ..\Result\cluster_result\activity_sequences_0.csv
+2026-01-26 17:00:37,990 - pipeline - INFO - 聚类 1 的结果已保存至: ..\Result\cluster_result\activity_sequences_1.csv
+2026-01-26 17:00:38,067 - pipeline - INFO - 聚类 2 的结果已保存至: ..\Result\cluster_result\activity_sequences_2.csv
+2026-01-26 17:02:24,685 - pipeline - INFO - 序列可视化完成
+2026-01-26 17:02:24,685 - pipeline - INFO - 正在根据聚类结果生成新序列...
+2026-01-26 17:05:27,075 - pipeline - INFO - 已完成聚类 0 的序列生成
+2026-01-26 17:09:34,666 - pipeline - INFO - 已完成聚类 1 的序列生成
+2026-01-26 17:13:16,725 - pipeline - INFO - 已完成聚类 2 的序列生成
+2026-01-26 17:13:16,729 - pipeline - INFO - 生成的序列 0 已保存至: ..\Result\generated_sequence_0_20260126_171316.csv
+2026-01-26 17:13:16,731 - pipeline - INFO - 生成的序列 1 已保存至: ..\Result\generated_sequence_1_20260126_171316.csv
+2026-01-26 17:13:16,752 - pipeline - INFO - 生成的序列 2 已保存至: ..\Result\generated_sequence_2_20260126_171316.csv
+2026-01-26 17:13:16,754 - pipeline - INFO - 所有流程执行完成！
+2026-01-26 17:13:16,754 - pipeline - INFO - 共生成 3 个聚类的序列
+2026-01-26 17:25:46,652 - pipeline - INFO - 开始执行活动序列生成主流程...
+2026-01-26 17:25:46,653 - pipeline - INFO - 正在加载轨迹数据: ..\Data\yjmob100k-dataset1-subset-10000x7-filled-8000user.csv
+2026-01-26 17:25:48,085 - pipeline - INFO - 数据加载完成，共 8000 个用户
+2026-01-26 17:25:48,085 - pipeline - INFO - 发现缓存的聚类数据: ..\Data\yjmob100k-dataset1-subset-10000x7-filled-fin-20260126_165533.csv, 直接加载
+2026-01-26 17:25:49,066 - pipeline - INFO - 发现缓存的活动序列: ..\Data\activity-sequences-20260126_165828.csv, 直接加载
+2026-01-26 17:25:49,185 - pipeline - INFO - 发现缓存的聚类结果，尝试加载
+2026-01-26 17:25:49,361 - pipeline - INFO - 发现缓存的距离矩阵: ..\Data\dist_matrix_20260126_165846.csv
+2026-01-26 17:25:49,361 - pipeline - INFO - 使用缓存的聚类结果
+2026-01-26 17:27:22,874 - pipeline - INFO - 序列可视化完成
+2026-01-26 17:27:22,879 - pipeline - INFO - 发现缓存的生成序列: ..\Result\generated_sequence_2_20260126_171316.csv, 直接加载
+2026-01-26 17:27:22,879 - pipeline - INFO - 正在根据聚类结果生成新序列...
+2026-01-26 17:30:25,004 - pipeline - INFO - 已完成聚类 0 的序列生成
+2026-01-26 17:34:33,445 - pipeline - INFO - 已完成聚类 1 的序列生成
+2026-01-26 17:38:16,503 - pipeline - INFO - 已完成聚类 2 的序列生成
+2026-01-26 17:38:16,525 - pipeline - INFO - 生成的序列 0 已保存至: ..\Result\generated_sequence_0_20260126_173816.csv
+2026-01-26 17:38:16,529 - pipeline - INFO - 生成的序列 1 已保存至: ..\Result\generated_sequence_1_20260126_173816.csv
+2026-01-26 17:38:16,533 - pipeline - INFO - 生成的序列 2 已保存至: ..\Result\generated_sequence_2_20260126_173816.csv
+2026-01-26 17:38:16,535 - pipeline - INFO - 所有流程执行完成！
+2026-01-26 17:38:16,535 - pipeline - INFO - 共生成 3 个聚类的序列
