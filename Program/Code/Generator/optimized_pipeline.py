@@ -17,10 +17,10 @@ from typing import Optional
 
 
 # 定义路径常量
-DATA_DIR = "..\\Data"
-RESULT_DIR = "..\\Result"
+DATA_DIR = "..\\..\\Data"
+RESULT_DIR = "..\\..\\Result"
 CLUSTER_RESULT_DIR = os.path.join(RESULT_DIR, "cluster_result")
-LOGS_DIR = "..\\logs"
+LOGS_DIR = "..\\..\\logs"
 
 
 class ActivitySequencePipeline:
