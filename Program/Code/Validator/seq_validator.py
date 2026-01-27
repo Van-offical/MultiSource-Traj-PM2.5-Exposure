@@ -15,6 +15,14 @@ from typing import List, Dict, Tuple
 import warnings
 warnings.filterwarnings('ignore')
 
+# 导入NLTK用于BLEU分数计算
+try:
+    from nltk.translate.bleu_score import sentence_bleu
+    NLTK_AVAILABLE = True
+except ImportError:
+    NLTK_AVAILABLE = False
+    print("警告: NLTK未安装，BLEU分数计算功能不可用。请运行 'pip install nltk' 来启用此功能")
+
 
 class SequenceValidator:
     """
@@ -25,28 +33,63 @@ class SequenceValidator:
     def __init__(self):
         self.results = {}
     
-    def load_sequences(self, original_path: str, generated_paths: List[str]) -> Tuple[pd.DataFrame, List[pd.DataFrame]]:
+    def load_sequences(self, original_path: str, generated_paths: List[str]) -> Tuple[pd.DataFrame, pd.DataFrame]:
         """
-        加载原始序列和生成的序列
+        加载原始序列和生成的序列，并进行数据预处理
         
         Args:
             original_path: 原始序列文件路径
             generated_paths: 生成序列文件路径列表
         
         Returns:
-            original_df: 原始序列DataFrame
-            generated_dfs: 生成序列DataFrame列表
+            original_df: 预处理后的原始序列DataFrame（仅包含在生成数据中存在的用户ID）
+            generated_df: 预处理后的生成序列DataFrame（合并所有生成文件，按ID排序）
         """
         print(f"加载原始序列: {original_path}")
         original_df = pd.read_csv(original_path, header=None)
         
+        # 原始文件第一行是列标题，从第二行开始才是数据
+        original_df = original_df.iloc[1:].reset_index(drop=True)
+        
+        print(f"原始数据加载完成，形状: {original_df.shape}")
+        
+        # 加载并合并所有生成序列文件
         generated_dfs = []
         for path in generated_paths:
             print(f"加载生成序列: {path}")
             df = pd.read_csv(path, header=None)
             generated_dfs.append(df)
         
-        return original_df, generated_dfs
+        # 合并所有生成序列文件
+        print("合并所有生成序列文件...")
+        combined_generated_df = pd.concat(generated_dfs, ignore_index=True)
+        print(f"合并后生成数据形状: {combined_generated_df.shape}")
+        
+        # 按用户ID排序（第一列）
+        print("按用户ID排序...")
+        combined_generated_df = combined_generated_df.sort_values(by=0).reset_index(drop=True)
+        print(f"排序后生成数据形状: {combined_generated_df.shape}")
+        
+        # 获取生成数据中的用户ID集合
+        generated_user_ids = set(combined_generated_df.iloc[:, 0])
+        print(f"生成数据中包含 {len(generated_user_ids)} 个不同的用户ID")
+        
+        # 从原始数据中筛选出在生成数据中存在的用户ID
+        original_user_ids = set(original_df.iloc[:, 0])
+        common_user_ids = generated_user_ids.intersection(original_user_ids)
+        print(f"原始数据和生成数据的共同用户ID数量: {len(common_user_ids)}")
+        
+        # 筛选原始数据
+        mask = original_df.iloc[:, 0].isin(common_user_ids)
+        filtered_original_df = original_df[mask].sort_values(by=0).reset_index(drop=True)
+        print(f"过滤后原始数据形状: {filtered_original_df.shape}")
+        
+        # 筛选生成数据，确保只包含共同的用户ID
+        mask = combined_generated_df.iloc[:, 0].isin(common_user_ids)
+        filtered_generated_df = combined_generated_df[mask].sort_values(by=0).reset_index(drop=True)
+        print(f"过滤后生成数据形状: {filtered_generated_df.shape}")
+        
+        return filtered_original_df, filtered_generated_df
     
     def calculate_distribution_similarity(self, orig_seq: np.ndarray, gen_seq: np.ndarray) -> float:
         """
@@ -260,13 +303,81 @@ class SequenceValidator:
         
         return accuracy
     
-    def validate_cluster_sequences(self, original_df: pd.DataFrame, generated_dfs: List[pd.DataFrame]) -> Dict:
+    def calculate_bleu_score(self, orig_seq: np.ndarray, gen_seq: np.ndarray) -> float:
         """
-        验证聚类后的序列
+        计算BLEU-1分数（针对序列数据的适应版本）
+        BLEU是一种评估生成序列与参考序列相似度的指标，常用于自然语言处理
         
         Args:
-            original_df: 原始序列DataFrame
-            generated_dfs: 生成序列DataFrame列表
+            orig_seq: 原始序列（作为参考）
+            gen_seq: 生成序列（待评估）
+        
+        Returns:
+            bleu_score: BLEU-1分数 (0-1之间，越高越好)
+        """
+        global NLTK_AVAILABLE
+        if not NLTK_AVAILABLE:
+            print("NLTK不可用，无法计算BLEU分数")
+            return 0.0
+        
+        try:
+            # 将numpy数组转换为字符串列表形式，适配NLTK的BLEU计算
+            # 将每一行作为一个"句子"来处理
+            orig_sentences = []
+            gen_sentences = []
+            
+            # 如果是二维数组，按行处理
+            if len(orig_seq.shape) > 1:
+                for i in range(orig_seq.shape[0]):
+                    orig_sentence = [str(x) for x in orig_seq[i]]
+                    gen_sentence = [str(x) for x in gen_seq[i]] if i < gen_seq.shape[0] else []
+                    
+                    # 确保长度一致
+                    min_len = min(len(orig_sentence), len(gen_sentence))
+                    if min_len > 0:
+                        orig_sentences.append(orig_sentence[:min_len])
+                        gen_sentences.append(gen_sentence[:min_len])
+            else:
+                # 如果是一维数组
+                orig_sentence = [str(x) for x in orig_seq]
+                gen_sentence = [str(x) for x in gen_seq]
+                min_len = min(len(orig_sentence), len(gen_sentence))
+                if min_len > 0:
+                    orig_sentences.append(orig_sentence[:min_len])
+                    gen_sentences.append(gen_sentence[:min_len])
+            
+            if not orig_sentences or not gen_sentences:
+                return 0.0
+            
+            # 计算BLEU分数
+            bleu_scores = []
+            for ref, hyp in zip(orig_sentences, gen_sentences):
+                # 使用BLEU-1 (1-gram)，权重为(1, 0, 0, 0)
+                try:
+                    bleu = sentence_bleu([ref], hyp, weights=(1, 0, 0, 0))
+                    bleu_scores.append(bleu)
+                except:
+                    # 如果计算失败，跳过这一行
+                    continue
+            
+            if not bleu_scores:
+                return 0.0
+            
+            # 返回平均BLEU分数
+            avg_bleu = sum(bleu_scores) / len(bleu_scores)
+            return avg_bleu
+            
+        except Exception as e:
+            print(f"计算BLEU分数时发生错误: {str(e)}")
+            return 0.0
+    
+    def validate_cluster_sequences(self, original_df: pd.DataFrame, generated_df: pd.DataFrame) -> Dict:
+        """
+        验证合并后的序列
+        
+        Args:
+            original_df: 预处理后的原始序列DataFrame
+            generated_df: 预处理后的生成序列DataFrame
         
         Returns:
             validation_results: 验证结果字典
@@ -275,65 +386,68 @@ class SequenceValidator:
         
         results = {
             'overall_metrics': {},
-            'per_cluster_metrics': [],
             'detailed_analysis': {}
         }
         
-        # 将原始数据转换为numpy数组
-        orig_array = original_df.values
+        print(f"原始数据形状: {original_df.shape}")
+        print(f"生成数据形状: {generated_df.shape}")
         
-        cluster_metrics = []
+        # 提取序列数据（去除ID列）
+        orig_seq_data = original_df.iloc[:, 1:].values  # 去除ID列的原始序列数据
+        gen_seq_data = generated_df.iloc[:, 1:].values  # 去除ID列的生成序列数据
         
-        for i, gen_df in enumerate(generated_dfs):
-            print(f"正在验证聚类 {i} 的生成序列...")
-            
-            # 将生成数据转换为numpy数组
-            gen_array = gen_df.values
-            
-            # 计算各种相似度指标
-            distribution_sim = self.calculate_distribution_similarity(orig_array, gen_array)
-            transition_sim = self.calculate_transition_similarity(orig_array, gen_array)
-            entropy_sim = self.calculate_entropy_similarity(orig_array, gen_array)
-            jaccard_sim = self.calculate_jaccard_similarity(orig_array, gen_array)
-            pattern_pres = self.calculate_pattern_preservation(orig_array, gen_array)
-            sequence_acc = self.calculate_sequence_accuracy(orig_array, gen_array)
-            
-            cluster_metric = {
-                'cluster_id': i,
-                'distribution_similarity': distribution_sim,
-                'transition_similarity': transition_sim,
-                'entropy_similarity': entropy_sim,
-                'jaccard_similarity': jaccard_sim,
-                'pattern_preservation': pattern_pres,
-                'sequence_accuracy': sequence_acc,
-                'overall_score': (distribution_sim + transition_sim + entropy_sim + 
-                                jaccard_sim + pattern_pres + sequence_acc) / 6
-            }
-            
-            cluster_metrics.append(cluster_metric)
-            print(f"聚类 {i} 的综合得分为: {cluster_metric['overall_score']:.4f}")
+        print(f"序列数据形状 - 原始: {orig_seq_data.shape}, 生成: {gen_seq_data.shape}")
         
-        results['per_cluster_metrics'] = cluster_metrics
+        # 验证数据维度是否匹配
+        if orig_seq_data.shape != gen_seq_data.shape:
+            print(f"警告: 原始数据和生成数据形状不匹配 - 原始: {orig_seq_data.shape}, 生成: {gen_seq_data.shape}")
+            # 取较小的维度进行比较
+            min_rows = min(orig_seq_data.shape[0], gen_seq_data.shape[0])
+            min_cols = min(orig_seq_data.shape[1], gen_seq_data.shape[1])
+            
+            orig_seq_data = orig_seq_data[:min_rows, :min_cols]
+            gen_seq_data = gen_seq_data[:min_rows, :min_cols]
+            print(f"调整后序列数据形状 - 原始: {orig_seq_data.shape}, 生成: {gen_seq_data.shape}")
+        
+        # 计算各种相似度指标
+        distribution_sim = self.calculate_distribution_similarity(orig_seq_data, gen_seq_data)
+        transition_sim = self.calculate_transition_similarity(orig_seq_data, gen_seq_data)
+        entropy_sim = self.calculate_entropy_similarity(orig_seq_data, gen_seq_data)
+        jaccard_sim = self.calculate_jaccard_similarity(orig_seq_data, gen_seq_data)
+        pattern_pres = self.calculate_pattern_preservation(orig_seq_data, gen_seq_data)
+        sequence_acc = self.calculate_sequence_accuracy(orig_seq_data, gen_seq_data)
+        bleu_score = self.calculate_bleu_score(orig_seq_data, gen_seq_data)
+        
+        # 构建指标结果
+        metric_result = {
+            'total_users': orig_seq_data.shape[0],
+            'sequence_length': orig_seq_data.shape[1],
+            'distribution_similarity': distribution_sim,
+            'transition_similarity': transition_sim,
+            'entropy_similarity': entropy_sim,
+            'jaccard_similarity': jaccard_sim,
+            'pattern_preservation': pattern_pres,
+            'sequence_accuracy': sequence_acc,
+            'bleu_score': bleu_score,
+            'overall_score': (distribution_sim + transition_sim + entropy_sim + 
+                            jaccard_sim + pattern_pres + sequence_acc + bleu_score) / 7
+        }
+        
+        print(f"综合得分为: {metric_result['overall_score']:.4f}")
+        
+        results['metrics'] = metric_result
         
         # 计算总体指标
-        if cluster_metrics:
-            avg_distribution_sim = np.mean([m['distribution_similarity'] for m in cluster_metrics])
-            avg_transition_sim = np.mean([m['transition_similarity'] for m in cluster_metrics])
-            avg_entropy_sim = np.mean([m['entropy_similarity'] for m in cluster_metrics])
-            avg_jaccard_sim = np.mean([m['jaccard_similarity'] for m in cluster_metrics])
-            avg_pattern_pres = np.mean([m['pattern_preservation'] for m in cluster_metrics])
-            avg_sequence_acc = np.mean([m['sequence_accuracy'] for m in cluster_metrics])
-            avg_overall_score = np.mean([m['overall_score'] for m in cluster_metrics])
-            
-            results['overall_metrics'] = {
-                'avg_distribution_similarity': avg_distribution_sim,
-                'avg_transition_similarity': avg_transition_sim,
-                'avg_entropy_similarity': avg_entropy_sim,
-                'avg_jaccard_similarity': avg_jaccard_sim,
-                'avg_pattern_preservation': avg_pattern_pres,
-                'avg_sequence_accuracy': avg_sequence_acc,
-                'avg_overall_score': avg_overall_score
-            }
+        results['overall_metrics'] = {
+            'avg_distribution_similarity': distribution_sim,
+            'avg_transition_similarity': transition_sim,
+            'avg_entropy_similarity': entropy_sim,
+            'avg_jaccard_similarity': jaccard_sim,
+            'avg_pattern_preservation': pattern_pres,
+            'avg_sequence_accuracy': sequence_acc,
+            'avg_bleu_score': bleu_score,
+            'avg_overall_score': metric_result['overall_score']
+        }
         
         return results
     
@@ -358,19 +472,23 @@ class SequenceValidator:
             print(f"平均Jaccard相似度: {overall.get('avg_jaccard_similarity', 0):.4f}")
             print(f"平均模式保持度: {overall.get('avg_pattern_preservation', 0):.4f}")
             print(f"平均序列准确度: {overall.get('avg_sequence_accuracy', 0):.4f}")
+            print(f"平均BLEU分数: {overall.get('avg_bleu_score', 0):.4f}")
             print(f"平均综合得分: {overall.get('avg_overall_score', 0):.4f}")
         
-        # 各聚类指标
-        print("\n【各聚类详细指标】")
-        for metric in validation_results.get('per_cluster_metrics', []):
-            print(f"\n聚类 {metric['cluster_id']}:")
-            print(f"  分布相似度: {metric['distribution_similarity']:.4f}")
-            print(f"  转移相似度: {metric['transition_similarity']:.4f}")
-            print(f"  熵值相似度: {metric['entropy_similarity']:.4f}")
-            print(f"  Jaccard相似度: {metric['jaccard_similarity']:.4f}")
-            print(f"  模式保持度: {metric['pattern_preservation']:.4f}")
-            print(f"  序列准确度: {metric['sequence_accuracy']:.4f}")
-            print(f"  综合得分: {metric['overall_score']:.4f}")
+        # 单一指标（因为现在是合并数据）
+        print("\n【合并数据详细指标】")
+        metrics = validation_results.get('metrics', {})
+        if metrics:
+            print(f"总用户数: {metrics.get('total_users', 0)}")
+            print(f"序列长度: {metrics.get('sequence_length', 0)}")
+            print(f"分布相似度: {metrics.get('distribution_similarity', 0):.4f}")
+            print(f"转移相似度: {metrics.get('transition_similarity', 0):.4f}")
+            print(f"熵值相似度: {metrics.get('entropy_similarity', 0):.4f}")
+            print(f"Jaccard相似度: {metrics.get('jaccard_similarity', 0):.4f}")
+            print(f"模式保持度: {metrics.get('pattern_preservation', 0):.4f}")
+            print(f"序列准确度: {metrics.get('sequence_accuracy', 0):.4f}")
+            print(f"BLEU分数: {metrics.get('bleu_score', 0):.4f}")
+            print(f"综合得分: {metrics.get('overall_score', 0):.4f}")
         
         print("\n" + "="*60)
         print("验证完成")
@@ -384,11 +502,11 @@ def main():
     validator = SequenceValidator()
     
     # 定义文件路径
-    original_path = r"..\..\Data\activity-sequences-8000user.csv"
+    original_path = r"../../Data/activity-sequences-8000user.csv"
     generated_paths = [
-        r"..\..\Result\generated_sequence_0_20260126_021004.csv",
-        r"..\..\Result\generated_sequence_1_20260126_021004.csv",
-        r"..\..\Result\generated_sequence_2_20260126_021004.csv"
+        r"../../Result/generated_sequence_0_20260126_021004.csv",
+        r"../../Result/generated_sequence_1_20260126_021004.csv",
+        r"../../Result/generated_sequence_2_20260126_021004.csv"
     ]
     
     # 检查文件是否存在
@@ -409,14 +527,13 @@ def main():
     
     try:
         # 加载序列数据
-        original_df, generated_dfs = validator.load_sequences(original_path, valid_generated_paths)
+        original_df, generated_df = validator.load_sequences(original_path, valid_generated_paths)
         
         print(f"原始序列形状: {original_df.shape}")
-        for i, df in enumerate(generated_dfs):
-            print(f"生成序列 {i} 形状: {df.shape}")
+        print(f"生成序列形状: {generated_df.shape}")
         
         # 执行验证
-        results = validator.validate_cluster_sequences(original_df, generated_dfs)
+        results = validator.validate_cluster_sequences(original_df, generated_df)
         
         # 打印验证报告
         validator.print_validation_report(results)
