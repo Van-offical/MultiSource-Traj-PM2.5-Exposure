@@ -503,10 +503,13 @@ def main():
     
     # 定义文件路径
     original_path = r"../../Data/activity-sequences-8000user.csv"
+    # generated_paths = [
+    #     r"../../Result/generated_sequence_0_20260126_021004.csv",
+    #     r"../../Result/generated_sequence_1_20260126_021004.csv",
+    #     r"../../Result/generated_sequence_2_20260126_021004.csv"
+    # ]
     generated_paths = [
-        r"../../Result/generated_sequence_0_20260126_021004.csv",
-        r"../../Result/generated_sequence_1_20260126_021004.csv",
-        r"../../Result/generated_sequence_2_20260126_021004.csv"
+        r"../../Data/activity_sequences_7200_standard.csv"
     ]
     
     # 检查文件是否存在
