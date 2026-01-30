@@ -1,3 +1,4 @@
 #临时文件夹
 Tmp/
 __pycache__/
+model/
