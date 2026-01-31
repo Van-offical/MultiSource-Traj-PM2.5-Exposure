@@ -1,0 +1,17 @@
+{
+    "best_params": {
+        "max_depth": 14,
+        "max_features": "sqrt",
+        "min_samples_leaf": 1,
+        "min_samples_split": 2,
+        "n_estimators": 300
+    },
+    "best_score": 0.40877671246679803,
+    "search_space": {
+        "n_estimators": "Integer(low=50, high=300, prior='uniform', transform='normalize')",
+        "max_depth": "Integer(low=3, high=20, prior='uniform', transform='normalize')",
+        "min_samples_split": "Integer(low=2, high=20, prior='uniform', transform='normalize')",
+        "min_samples_leaf": "Integer(low=1, high=10, prior='uniform', transform='normalize')",
+        "max_features": "Categorical(categories=('sqrt', 'log2', None), prior=None)"
+    }
+}

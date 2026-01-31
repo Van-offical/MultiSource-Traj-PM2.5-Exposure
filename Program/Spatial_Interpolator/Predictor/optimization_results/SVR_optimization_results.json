@@ -1,0 +1,13 @@
+{
+    "best_params": {
+        "C": 10.0,
+        "epsilon": 0.06477102158550646,
+        "gamma": 0.004992207280977325
+    },
+    "best_score": 0.4112660980152083,
+    "search_space": {
+        "C": "Real(low=10, high=1000, prior='log-uniform', transform='normalize')",
+        "gamma": "Real(low=0.001, high=1, prior='log-uniform', transform='normalize')",
+        "epsilon": "Real(low=0.01, high=1, prior='log-uniform', transform='normalize')"
+    }
+}

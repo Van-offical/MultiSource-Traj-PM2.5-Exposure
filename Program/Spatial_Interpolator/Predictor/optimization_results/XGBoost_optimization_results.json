@@ -1,0 +1,27 @@
+{
+    "best_params": {
+        "colsample_bytree": 0.6,
+        "gamma": 0.0,
+        "learning_rate": 0.009982922580802751,
+        "max_delta_step": 9,
+        "max_depth": 11,
+        "min_child_weight": 10,
+        "n_estimators": 1000,
+        "reg_alpha": 1.0,
+        "reg_lambda": 0.7089227672726296,
+        "subsample": 0.6
+    },
+    "best_score": 0.4014550887486239,
+    "search_space": {
+        "n_estimators": "Integer(low=100, high=1000, prior='uniform', transform='normalize')",
+        "max_depth": "Integer(low=3, high=12, prior='uniform', transform='normalize')",
+        "learning_rate": "Real(low=0.001, high=0.2, prior='log-uniform', transform='normalize')",
+        "subsample": "Real(low=0.6, high=1.0, prior='uniform', transform='normalize')",
+        "colsample_bytree": "Real(low=0.6, high=1.0, prior='uniform', transform='normalize')",
+        "min_child_weight": "Integer(low=1, high=10, prior='uniform', transform='normalize')",
+        "gamma": "Real(low=0, high=5, prior='uniform', transform='normalize')",
+        "reg_alpha": "Real(low=0, high=1, prior='uniform', transform='normalize')",
+        "reg_lambda": "Real(low=0.1, high=5, prior='uniform', transform='normalize')",
+        "max_delta_step": "Integer(low=1, high=10, prior='uniform', transform='normalize')"
+    }
+}

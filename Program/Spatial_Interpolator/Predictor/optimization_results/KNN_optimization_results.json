@@ -1,0 +1,13 @@
+{
+    "best_params": {
+        "metric": "manhattan",
+        "n_neighbors": 4,
+        "weights": "distance"
+    },
+    "best_score": 0.3985412118618086,
+    "search_space": {
+        "n_neighbors": "Integer(low=3, high=20, prior='uniform', transform='normalize')",
+        "weights": "Categorical(categories=('uniform', 'distance'), prior=None)",
+        "metric": "Categorical(categories=('euclidean', 'manhattan'), prior=None)"
+    }
+}

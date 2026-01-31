@@ -1,0 +1,72 @@
+{
+    "XGBoost": {
+        "best_params": {
+            "colsample_bytree": 0.6,
+            "gamma": 0.0,
+            "learning_rate": 0.009982922580802751,
+            "max_delta_step": 9,
+            "max_depth": 11,
+            "min_child_weight": 10,
+            "n_estimators": 1000,
+            "reg_alpha": 1.0,
+            "reg_lambda": 0.7089227672726296,
+            "subsample": 0.6
+        },
+        "performance": {
+            "rmse": 5.5655612400123715,
+            "mae": 3.9608481323333016,
+            "r2": 0.8550130857417351
+        }
+    },
+    "RandomForest": {
+        "best_params": {
+            "max_depth": 14,
+            "max_features": "sqrt",
+            "min_samples_leaf": 1,
+            "min_samples_split": 2,
+            "n_estimators": 300
+        },
+        "performance": {
+            "rmse": 5.7545874373281976,
+            "mae": 4.160081480634771,
+            "r2": 0.8449973005020974
+        }
+    },
+    "SVR": {
+        "best_params": {
+            "C": 10.0,
+            "epsilon": 0.06477102158550646,
+            "gamma": 0.004992207280977325
+        },
+        "performance": {
+            "rmse": 5.676108273568164,
+            "mae": 4.103070769741532,
+            "r2": 0.8491962234560783
+        }
+    },
+    "KNN": {
+        "best_params": {
+            "metric": "manhattan",
+            "n_neighbors": 4,
+            "weights": "distance"
+        },
+        "performance": {
+            "rmse": 5.444397188812462,
+            "mae": 3.670289568489561,
+            "r2": 0.861257192794561
+        }
+    },
+    "GradientBoosting": {
+        "best_params": {
+            "learning_rate": 0.015838508134356086,
+            "max_depth": 10,
+            "n_estimators": 264,
+            "subsample": 0.5
+        },
+        "performance": {
+            "rmse": 5.779997239480085,
+            "mae": 4.1342948756237154,
+            "r2": 0.8436254268336834
+        }
+    }
+}

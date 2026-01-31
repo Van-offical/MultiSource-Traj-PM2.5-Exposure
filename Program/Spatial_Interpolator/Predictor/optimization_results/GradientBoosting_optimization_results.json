@@ -1,0 +1,15 @@
+{
+    "best_params": {
+        "learning_rate": 0.015838508134356086,
+        "max_depth": 10,
+        "n_estimators": 264,
+        "subsample": 0.5
+    },
+    "best_score": 0.40716766793918935,
+    "search_space": {
+        "n_estimators": "Integer(low=50, high=300, prior='uniform', transform='normalize')",
+        "max_depth": "Integer(low=3, high=10, prior='uniform', transform='normalize')",
+        "learning_rate": "Real(low=0.01, high=0.3, prior='log-uniform', transform='normalize')",
+        "subsample": "Real(low=0.5, high=1.0, prior='uniform', transform='normalize')"
+    }
+}
