@@ -1,10 +1,12 @@
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import pandas as pd
+import numpy as np
 class SequenceVisualizer:
     def __init__(self, cluster_results):
         self.cluster_results = cluster_results
 
+    @staticmethod
     def create_sequence_comparison_visualization(sequences, title="Sequence Visualization", max_sequences=168, save_path=None):
         """
         创建序列对比可视化
@@ -49,6 +51,10 @@ class SequenceVisualizer:
         ax.set_xlabel('Time Step', fontsize=12)
         ax.invert_yaxis()
         ax.grid(True, alpha=0.3)
+        
+        # 设置x轴刻度，每24个时间步显示一个刻度
+        x_ticks = np.arange(0, max_length + 1, 24)  # 每24个单位设置一个刻度
+        ax.set_xticks(x_ticks)
         
         # 创建图例
         legend_elements = [

@@ -17,20 +17,73 @@ from sklearn.preprocessing import StandardScaler
 import warnings
 warnings.filterwarnings('ignore')
 
-# 设置基础路径
-BASE_DIR = 'D:/MyProgram/Python/IDW'
-sys.path.append(os.path.join(BASE_DIR, 'predict/scripts'))
+# ===========================================
+# 配置参数区域 - 开始
+# ===========================================
 
-# 定义目录路径
-PREPARED_DATA_DIR = os.path.join(BASE_DIR, 'predict/data')
-HOURLY_DATA_DIR = os.path.join(BASE_DIR, 'predict/data/hourly')
-MODELS_DIR = os.path.join(BASE_DIR, 'predict/models')
-VALIDATION_RESULTS_DIR = os.path.join(BASE_DIR, 'predict/validation_results')
-VALIDATION_VISUALIZATIONS_DIR = os.path.join(BASE_DIR, 'predict/validation_visualizations')
+# 路径配置
+base_path = os.path.join('..')
+CONFIG = {
+    # 基础路径 - 请根据实际情况修改
+    'BASE_DIR': base_path,  # 相对于当前脚本位置的上级目录
+    'PREPARED_DATA_DIR': os.path.join(base_path, 'data'),
+    'HOURLY_DATA_DIR': os.path.join(base_path, 'data', 'hourly'),
+    'MODELS_DIR': os.path.join(base_path, 'models'),
+    'VALIDATION_RESULTS_DIR': os.path.join(base_path, 'validation_results'),
+    'VALIDATION_VISUALIZATIONS_DIR': os.path.join(base_path, 'validation_visualizations'),
+    
+    # 时间范围配置
+    'VALIDATION_DATE_START': '2025-06-01',  # 验证数据开始时间
+    'VALIDATION_DATE_END': '2025-10-01',    # 验证数据结束时间
+    
+    # 数据处理配置
+    'SLIDING_WINDOW_DAYS': 3,               # 滑动窗口天数
+    'OUTLIER_THRESHOLD': 1.5,               # 异常值阈值(IQR方法)
+    
+    # 特征列定义
+    'FEATURE_COLUMNS': [
+        '日期',
+        '二氧化硫', 
+        '二氧化氮', 
+        '可吸入颗粒物', 
+        '一氧化碳', 
+        '臭氧',
+        '细颗粒物',
+        '日平均气温_℃_weather_1', 
+        '日平均气压_hPa_weather_1', 
+        '日平均相对湿度_percent_weather_1', 
+        '日平均风向_°_weather_1', 
+        '日平均风速_m/s_weather_1', 
+        '日总降水量_mm_weather_1', 
+        '日平均能见度_m_weather_1',
+        # 小时数据包含以下特征
+        '小时温度_℃',
+        '小时气压_hPa',
+        '小时相对湿度_%',
+        '小时风速_m/s',
+        '小时降水量_mm',
+        '小时能见度_m',
+        '小时风向_°', 
+    ],
+    
+    # 污染物列定义
+    'POLLUTANT_COLUMNS': ['二氧化硫', '二氧化氮', '可吸入颗粒物', '一氧化碳', '臭氧', '细颗粒物'],
+    
+    # 模型名称列表
+    'MODEL_NAMES': ['XGBoost', 'RandomForest', 'LinearRegression', 'SVR', 'KNN', 'GradientBoosting'],
+    
+    # 文件扩展名配置
+    'HOURLY_FILE_EXTENSION': '_hourly_prepared.csv',
+    'DAILY_FILE_EXTENSION': '_prepared.csv',
+}
 
 # 创建必要的目录
-os.makedirs(VALIDATION_RESULTS_DIR, exist_ok=True)
-os.makedirs(VALIDATION_VISUALIZATIONS_DIR, exist_ok=True)
+os.makedirs(CONFIG['VALIDATION_RESULTS_DIR'], exist_ok=True)
+os.makedirs(CONFIG['VALIDATION_VISUALIZATIONS_DIR'], exist_ok=True)
+
+# ===========================================
+# 配置参数区域 - 结束
+# ===========================================
 
 def get_valset(X, y):
     """使用历史3天数据预测未来一天数据 构建滑动窗口数据集"""
@@ -41,7 +94,7 @@ def get_valset(X, y):
     X_windows = []
     y_windows = []
     dates = []
-    days = 3    
+    days = CONFIG['SLIDING_WINDOW_DAYS']    
     
     for i in range(len(X) - days):
         # 删除日期列
@@ -94,30 +147,7 @@ def load_and_prepare_data(file_path):
     df['日期'] = pd.to_datetime(df['日期'])
     
     # 选择特征列（排除非数值列和目标列）
-    feature_columns = [
-        '日期',
-        '二氧化硫', 
-        '二氧化氮', 
-        '可吸入颗粒物', 
-        '一氧化碳', 
-        '臭氧',
-        '细颗粒物',
-        '日平均气温_℃_weather_1', 
-        '日平均气压_hPa_weather_1', 
-        '日平均相对湿度_percent_weather_1', 
-        '日平均风向_°_weather_1', 
-        '日平均风速_m/s_weather_1', 
-        '日总降水量_mm_weather_1', 
-        '日平均能见度_m_weather_1',
-        # 小时数据包含以下特征
-        '小时温度_℃',
-        '小时气压_hPa',
-        '小时相对湿度_%',
-        '小时风速_m/s',
-        '小时降水量_mm',
-        '小时能见度_m',
-        '小时风向_°', 
-    ]
+    feature_columns = CONFIG['FEATURE_COLUMNS']
     
     # 预测未来1天的目标值
     df['目标值'] = df['细颗粒物'].shift(-1)
@@ -126,7 +156,7 @@ def load_and_prepare_data(file_path):
     existing_features = [col for col in feature_columns if col in df.columns]
     
     # 将字符串类型的污染物数据转换为数值类型
-    pollutant_columns = ['二氧化硫', '二氧化氮', '可吸入颗粒物', '一氧化碳', '臭氧', '细颗粒物']
+    pollutant_columns = CONFIG['POLLUTANT_COLUMNS']
     for col in pollutant_columns:
         if col in df.columns:
             # 替换特殊字符并转换为数值类型
@@ -142,7 +172,7 @@ def load_and_prepare_data(file_path):
     y = y[mask]
     
     # 异常值处理（使用IQR方法，将异常值替换为边界值而非删除）
-    def cap_outliers(data, threshold=1.5):
+    def cap_outliers(data, threshold=CONFIG['OUTLIER_THRESHOLD']):
         Q1 = np.percentile(data, 25)
         Q3 = np.percentile(data, 75)
         IQR = Q3 - Q1
@@ -162,9 +192,10 @@ def load_and_prepare_data(file_path):
 def validate_model_for_station(station_file, data_dir=None):
     """对单个站点的模型进行验证"""
     if data_dir is None:
-        data_dir = PREPARED_DATA_DIR
+        data_dir = CONFIG['PREPARED_DATA_DIR']
     
-    station_name = station_file.replace('_prepared.csv', '').replace('_hourly_prepared.csv', '')
+    # 根据文件扩展名确定站点名称
+    station_name = station_file.replace(CONFIG['HOURLY_FILE_EXTENSION'], '')
     print(f"\n验证站点: {station_name}")
     
     # 加载数据
@@ -182,8 +213,11 @@ def validate_model_for_station(station_file, data_dir=None):
     data_combined['target'] = y
     data_combined['日期'] = dates
     
-    # 取出2025年10月01日到11月01日的数据作为最终验证集
-    mask_val = (pd.to_datetime(data_combined['日期']) >= '2025-06-01') & (pd.to_datetime(data_combined['日期']) < '2025-10-01')
+    # 根据配置的时间范围获取验证数据
+    mask_val = (
+        (pd.to_datetime(data_combined['日期']) >= CONFIG['VALIDATION_DATE_START']) & 
+        (pd.to_datetime(data_combined['日期']) < CONFIG['VALIDATION_DATE_END'])
+    )
     valset_data = data_combined[mask_val]
     
     if len(valset_data) == 0:
@@ -225,8 +259,8 @@ def validate_model_for_station(station_file, data_dir=None):
     
     print(f"验证集形状: X_val={X_val.shape}, y_val={y_val.shape}")
     
-    # 定义模型名称
-    model_names = ['XGBoost', 'RandomForest', 'LinearRegression', 'SVR', 'KNN', 'GradientBoosting']
+    # 使用配置中的模型名称列表
+    model_names = CONFIG['MODEL_NAMES']
     
     # 存储验证结果
     validation_results = []
@@ -234,7 +268,7 @@ def validate_model_for_station(station_file, data_dir=None):
     
     # 对每个模型进行验证
     for model_name in model_names:
-        model_file = os.path.join(MODELS_DIR, f'{station_name}_{model_name}_model.pkl')
+        model_file = os.path.join(CONFIG['MODELS_DIR'], f'{station_name}_{model_name}_model.pkl')
         
         if not os.path.exists(model_file):
             print(f"模型文件不存在: {model_file}")
@@ -288,14 +322,14 @@ def validate_model_for_station(station_file, data_dir=None):
     
     # 保存验证结果
     metrics_df = pd.DataFrame(validation_results)
-    metrics_file = os.path.join(VALIDATION_RESULTS_DIR, f'{station_name}_validation_metrics.csv')
+    metrics_file = os.path.join(CONFIG['VALIDATION_RESULTS_DIR'], f'{station_name}_validation_metrics.csv')
     metrics_df.to_csv(metrics_file, index=False, encoding='utf-8-sig')
     print(f"验证指标已保存到: {metrics_file}")
     
     # 保存预测结果
     if predictions_data:
         all_predictions = pd.concat(predictions_data, ignore_index=True)
-        predictions_file = os.path.join(VALIDATION_RESULTS_DIR, f'{station_name}_validation_predictions.csv')
+        predictions_file = os.path.join(CONFIG['VALIDATION_RESULTS_DIR'], f'{station_name}_validation_predictions.csv')
         all_predictions.to_csv(predictions_file, index=False, encoding='utf-8-sig')
         print(f"验证预测结果已保存到: {predictions_file}")
     
@@ -331,7 +365,7 @@ def visualize_validation_results(metrics_df, predictions_df, station_name):
     axes[2].tick_params(axis='x', rotation=45)
     
     plt.tight_layout()
-    metrics_viz_file = os.path.join(VALIDATION_VISUALIZATIONS_DIR, f'{station_name}_validation_metrics_comparison.png')
+    metrics_viz_file = os.path.join(CONFIG['VALIDATION_VISUALIZATIONS_DIR'], f'{station_name}_validation_metrics_comparison.png')
     plt.savefig(metrics_viz_file, dpi=300, bbox_inches='tight')
     plt.close()
     print(f"验证指标对比图已保存到: {metrics_viz_file}")
@@ -357,7 +391,7 @@ def visualize_validation_results(metrics_df, predictions_df, station_name):
                 plt.xticks(rotation=45)
                 plt.tight_layout()
                 
-                prediction_viz_file = os.path.join(VALIDATION_VISUALIZATIONS_DIR, f'{station_name}_{model_name}_validation_prediction_comparison.png')
+                prediction_viz_file = os.path.join(CONFIG['VALIDATION_VISUALIZATIONS_DIR'], f'{station_name}_{model_name}_validation_prediction_comparison.png')
                 plt.savefig(prediction_viz_file, dpi=300, bbox_inches='tight')
                 plt.close()
                 print(f"{model_name} 预测对比图已保存到: {prediction_viz_file}")
@@ -367,15 +401,15 @@ def main():
     print("开始模型验证...")
     
     # 优先尝试加载hourly数据文件
-    hourly_files = [f for f in os.listdir(HOURLY_DATA_DIR) if f.endswith('_hourly_prepared.csv')]
+    hourly_files = [f for f in os.listdir(CONFIG['HOURLY_DATA_DIR']) if f.endswith(CONFIG['HOURLY_FILE_EXTENSION'])]
     if hourly_files:
         print("使用hourly数据文件进行验证")
         prepared_files = hourly_files
-        data_dir = HOURLY_DATA_DIR
+        data_dir = CONFIG['HOURLY_DATA_DIR']
     else:
         print("使用日级别数据文件进行验证")
-        prepared_files = [f for f in os.listdir(PREPARED_DATA_DIR) if f.endswith('_prepared.csv')]
-        data_dir = PREPARED_DATA_DIR
+        prepared_files = [f for f in os.listdir(CONFIG['PREPARED_DATA_DIR']) if f.endswith(CONFIG['DAILY_FILE_EXTENSION'])]
+        data_dir = CONFIG['PREPARED_DATA_DIR']
     
     all_validation_metrics = []
     
@@ -386,14 +420,14 @@ def main():
             if metrics_df is not None:
                 all_validation_metrics.append(metrics_df)
         except Exception as e:
-            station_name = station_file.replace('_prepared.csv', '').replace('_hourly_prepared.csv', '')
+            station_name = station_file.replace(CONFIG['DAILY_FILE_EXTENSION'], '').replace(CONFIG['HOURLY_FILE_EXTENSION'], '')
             print(f"验证站点 {station_name} 时出错: {str(e)}")
             continue
     
     # 合并所有站点的验证指标
     if all_validation_metrics:
         combined_metrics = pd.concat(all_validation_metrics, ignore_index=True)
-        combined_metrics_file = os.path.join(VALIDATION_RESULTS_DIR, 'all_stations_validation_metrics.csv')
+        combined_metrics_file = os.path.join(CONFIG['VALIDATION_RESULTS_DIR'], 'all_stations_validation_metrics.csv')
         combined_metrics.to_csv(combined_metrics_file, index=False, encoding='utf-8-sig')
         print(f"\n所有站点的综合验证指标已保存到: {combined_metrics_file}")
         
@@ -420,7 +454,7 @@ def main():
         axes[2].tick_params(axis='x', rotation=45)
         
         plt.tight_layout()
-        avg_viz_file = os.path.join(VALIDATION_VISUALIZATIONS_DIR, 'average_validation_metrics_comparison.png')
+        avg_viz_file = os.path.join(CONFIG['VALIDATION_VISUALIZATIONS_DIR'], 'average_validation_metrics_comparison.png')
         plt.savefig(avg_viz_file, dpi=300, bbox_inches='tight')
         plt.close()
         print(f"模型平均性能对比图已保存到: {avg_viz_file}")

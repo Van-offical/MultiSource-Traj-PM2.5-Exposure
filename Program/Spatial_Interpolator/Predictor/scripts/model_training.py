@@ -21,89 +21,40 @@ plt.rcParams['axes.unicode_minus'] = False
 # 忽略警告
 warnings.filterwarnings('ignore')
 
-# 定义路径
-BASE_DIR = r'..'
-PREPARED_DATA_DIR = os.path.join('../data')
-HOURLY_DATA_DIR = os.path.join('../data/hourly')
-MODELS_DIR = os.path.join('../models')
-RESULTS_DIR = os.path.join('../results')
-VISUALIZATIONS_DIR = os.path.join('../visualizations')
+# ===========================================
+# 配置参数区域 - 开始
+# ===========================================
 
-# 创建必要的目录
-os.makedirs(MODELS_DIR, exist_ok=True)
-os.makedirs(RESULTS_DIR, exist_ok=True)
-os.makedirs(VISUALIZATIONS_DIR, exist_ok=True)
-
-# 定义模型列表
-def get_optimized_models():
-    """
-    获取优化后的模型
+# 路径配置
+CONFIG = {
+    # 基础路径
+    'BASE_DIR': r'..',
+    'PREPARED_DATA_DIR': os.path.join('../data'),
+    'HOURLY_DATA_DIR': os.path.join('../data/hourly'),
+    'MODELS_DIR': os.path.join('../models'),
+    'RESULTS_DIR': os.path.join('../results'),
+    'VISUALIZATIONS_DIR': os.path.join('../visualizations'),
     
-    Returns:
-        dict: 包含优化模型的字典
-    """
-    import json
-    import joblib
+    # 子目录配置
+    'METRICS_SUBDIR': 'metrics',
+    'PREDICTIONS_SUBDIR': 'predictions',
     
-    # 默认模型配置
-    models = {
-        'XGBoost': xgb.XGBRegressor(random_state=42),
-        'RandomForest': RandomForestRegressor(random_state=42),
-        'LinearRegression': LinearRegression(),
-        'SVR': SVR(),
-        'KNN': KNeighborsRegressor(),
-        'GradientBoosting': GradientBoostingRegressor(random_state=42)
-    }
+    # 时间范围配置
+    'TRAINING_DATE_START': '2020-01-01',  # 训练数据开始时间
+    'TRAINING_DATE_END': '2025-10-31',    # 训练数据结束时间（验证集开始时间）
+    'VALIDATION_DATE_START': '2025-11-01', # 验证集开始时间
     
-    # 尝试加载优化后的模型
-    optimization_summary_path = os.path.join(BASE_DIR, 'predict/optimization_results/optimization_summary.json')
+    # 数据处理配置
+    'MAX_ROWS_TO_KEEP': 50000,              # 最大保留数据行数
+    'TEST_SIZE': 0.2,                      # 测试集比例
+    'RANDOM_STATE': 42,                    # 随机种子
+    'SLIDING_WINDOW_DAYS': 3,              # 滑动窗口天数
     
-    if os.path.exists(optimization_summary_path):
-        try:
-            with open(optimization_summary_path, 'r', encoding='utf-8') as f:
-                optimization_summary = json.load(f)
-            
-            # 更新模型参数
-            for model_name, params in optimization_summary.items():
-                if model_name in models:
-                    try:
-                        best_params = params.get('best_params', {})
-                        if model_name == 'XGBoost':
-                            models[model_name] = xgb.XGBRegressor(**best_params, random_state=42)
-                        elif model_name == 'RandomForest':
-                            models[model_name] = RandomForestRegressor(**best_params, random_state=42)
-                        elif model_name == 'SVR':
-                            models[model_name] = SVR(**best_params)
-                        elif model_name == 'KNN':
-                            models[model_name] = KNeighborsRegressor(**best_params)
-                        elif model_name == 'GradientBoosting':
-                            models[model_name] = GradientBoostingRegressor(**best_params, random_state=42)
-                        print(f"已加载 {model_name} 的优化参数")
-                    except Exception as e:
-                        print(f"加载 {model_name} 优化参数时出错: {e}")
-        except Exception as e:
-            print(f"加载优化参数时出错: {e}")
-    else:
-        print("未找到优化结果，使用默认模型参数")
+    # 异常值处理配置
+    'OUTLIER_THRESHOLD': 1.5,              # 异常值阈值(IQR方法)
     
-    return models
-
-MODELS = get_optimized_models()
-
-def load_and_prepare_data(file_path):
-    """加载并准备数据"""
-    df = pd.read_csv(file_path, encoding='utf-8')
-    # 数据量大于5000行时 保留最后5000行
-    if len(df) > 5000:
-        df = df.tail(5000)
-    
-    # 确保日期列为datetime类型
-    df['日期'] = pd.to_datetime(df['日期'])
-
-    station_name = df['监测点位'].unique()[0]
-    
-    # 选择特征列（排除非数值列和目标列）
-    feature_columns = [
+    # 特征列定义
+    'FEATURE_COLUMNS': [
         '日期',
         '二氧化硫', 
         '二氧化氮', 
@@ -126,7 +77,108 @@ def load_and_prepare_data(file_path):
         '小时降水量_mm',
         '小时能见度_m',
         '小时风向_°', 
-    ]
+    ],
+    
+    # 污染物列定义
+    'POLLUTANT_COLUMNS': ['二氧化硫', '二氧化氮', '可吸入颗粒物', '一氧化碳', '臭氧', '细颗粒物'],
+    
+    # 模型配置
+    'MODEL_NAMES': {
+        'XGBoost': 'xgb.XGBRegressor',
+        'RandomForest': 'RandomForestRegressor',
+        'LinearRegression': 'LinearRegression',
+        'SVR': 'SVR',
+        'KNN': 'KNeighborsRegressor',
+        'GradientBoosting': 'GradientBoostingRegressor'
+    },
+    
+    # 优化参数路径
+    'OPTIMIZATION_SUMMARY_PATH': os.path.join('..', 'optimization_results', 'optimization_summary.json')
+}
+
+# 创建必要的目录
+os.makedirs(CONFIG['MODELS_DIR'], exist_ok=True)
+os.makedirs(CONFIG['RESULTS_DIR'], exist_ok=True)
+os.makedirs(CONFIG['VISUALIZATIONS_DIR'], exist_ok=True)
+
+# 创建子目录
+os.makedirs(os.path.join(CONFIG['RESULTS_DIR'], CONFIG['METRICS_SUBDIR']), exist_ok=True)
+os.makedirs(os.path.join(CONFIG['RESULTS_DIR'], CONFIG['PREDICTIONS_SUBDIR']), exist_ok=True)
+
+# ===========================================
+# 配置参数区域 - 结束
+# ===========================================
+
+# 定义模型列表
+def get_optimized_models():
+    """
+    获取优化后的模型
+    
+    Returns:
+        dict: 包含优化模型的字典
+    """
+    import json
+    import joblib
+    
+    # 默认模型配置
+    models = {
+        'XGBoost': xgb.XGBRegressor(random_state=CONFIG['RANDOM_STATE']),
+        'RandomForest': RandomForestRegressor(random_state=CONFIG['RANDOM_STATE']),
+        'LinearRegression': LinearRegression(),
+        'SVR': SVR(),
+        'KNN': KNeighborsRegressor(),
+        'GradientBoosting': GradientBoostingRegressor(random_state=CONFIG['RANDOM_STATE'])
+    }
+    
+    # 尝试加载优化后的模型
+    optimization_summary_path = CONFIG['OPTIMIZATION_SUMMARY_PATH']
+    
+    if os.path.exists(optimization_summary_path):
+        try:
+            with open(optimization_summary_path, 'r', encoding='utf-8') as f:
+                optimization_summary = json.load(f)
+            
+            # 更新模型参数
+            for model_name, params in optimization_summary.items():
+                if model_name in models:
+                    try:
+                        best_params = params.get('best_params', {})
+                        if model_name == 'XGBoost':
+                            models[model_name] = xgb.XGBRegressor(**best_params, random_state=CONFIG['RANDOM_STATE'])
+                        elif model_name == 'RandomForest':
+                            models[model_name] = RandomForestRegressor(**best_params, random_state=CONFIG['RANDOM_STATE'])
+                        elif model_name == 'SVR':
+                            models[model_name] = SVR(**best_params)
+                        elif model_name == 'KNN':
+                            models[model_name] = KNeighborsRegressor(**best_params)
+                        elif model_name == 'GradientBoosting':
+                            models[model_name] = GradientBoostingRegressor(**best_params, random_state=CONFIG['RANDOM_STATE'])
+                        print(f"已加载 {model_name} 的优化参数")
+                    except Exception as e:
+                        print(f"加载 {model_name} 优化参数时出错: {e}")
+        except Exception as e:
+            print(f"加载优化参数时出错: {e}")
+    else:
+        print("未找到优化结果，使用默认模型参数")
+    
+    return models
+
+MODELS = get_optimized_models()
+
+def load_and_prepare_data(file_path):
+    """加载并准备数据"""
+    df = pd.read_csv(file_path, encoding='utf-8')
+    # 根据配置参数限制数据量
+    if len(df) > CONFIG['MAX_ROWS_TO_KEEP']:
+        df = df.tail(CONFIG['MAX_ROWS_TO_KEEP'])
+    
+    # 确保日期列为datetime类型
+    df['日期'] = pd.to_datetime(df['日期'])
+
+    station_name = df['监测点位'].unique()[0]
+    
+    # 选择特征列（排除非数值列和目标列）
+    feature_columns = CONFIG['FEATURE_COLUMNS']
     
     # 预测未来1天的目标值
     df['目标值'] = df['细颗粒物'].shift(-1)
@@ -135,7 +187,7 @@ def load_and_prepare_data(file_path):
     existing_features = [col for col in feature_columns if col in df.columns]
     
     # 将字符串类型的污染物数据转换为数值类型
-    pollutant_columns = ['二氧化硫', '二氧化氮', '可吸入颗粒物', '一氧化碳', '臭氧', '细颗粒物']
+    pollutant_columns = CONFIG['POLLUTANT_COLUMNS']
     for col in pollutant_columns:
         if col in df.columns:
             # 替换特殊字符并转换为数值类型
@@ -151,7 +203,7 @@ def load_and_prepare_data(file_path):
     y = y[mask]
 
     # 异常值处理（使用IQR方法，将异常值替换为边界值而非删除）
-    def cap_outliers(data, threshold=1.5):
+    def cap_outliers(data, threshold=CONFIG['OUTLIER_THRESHOLD']):
         Q1 = np.percentile(data, 25)
         Q3 = np.percentile(data, 75)
         IQR = Q3 - Q1
@@ -168,7 +220,7 @@ def load_and_prepare_data(file_path):
     
     return X, y, df.loc[mask, '日期']
 
-def get_dataset(X, y, test_size=0.2, random_state=42): 
+def get_dataset(X, y, test_size=CONFIG['TEST_SIZE'], random_state=CONFIG['RANDOM_STATE']): 
     # 使用历史7天数据预测未来一天数据 构建滑动窗口数据集 
     # 确保数据按日期排序 
     # X = X.sort_values('日期') 
@@ -177,7 +229,7 @@ def get_dataset(X, y, test_size=0.2, random_state=42):
     X_windows = [] 
     y_windows = [] 
     dates = [] 
-    days = 3 
+    days = CONFIG['SLIDING_WINDOW_DAYS'] 
     
     # 确保X和y有相同的索引 
     # X = X.reset_index(drop=True) 
@@ -241,7 +293,7 @@ def get_valset(X, y):
     X_windows = []
     y_windows = []
     dates = []
-    days = 3    
+    days = CONFIG['SLIDING_WINDOW_DAYS']    
     
     # 确保X和y有相同的索引
     # X = X.reset_index(drop=True)
@@ -329,7 +381,7 @@ def train_models(X_train, y_train, X_test, y_test):
 def save_model(model, model_name, station_name):
     """保存模型"""
     import joblib
-    model_path = os.path.join(MODELS_DIR, f'{station_name}_{model_name}_model.pkl')
+    model_path = os.path.join(CONFIG['MODELS_DIR'], f'{station_name}_{model_name}_model.pkl')
     joblib.dump(model, model_path)
     print(f"模型已保存到: {model_path}")
 
@@ -386,14 +438,14 @@ def evaluate_and_save_results(results, station_name, test_dates):
     
     # 保存性能指标
     metrics_df = pd.DataFrame(metrics_data)
-    metrics_file = os.path.join(RESULTS_DIR, 'metrics', f'{station_name}_metrics.csv')
+    metrics_file = os.path.join(CONFIG['RESULTS_DIR'], CONFIG['METRICS_SUBDIR'], f'{station_name}_metrics.csv')
     metrics_df.to_csv(metrics_file, index=False, encoding='utf-8-sig')
     print(f"性能指标已保存到: {metrics_file}")
     
     # 保存预测结果
     if predictions_data:
         all_predictions = pd.concat(predictions_data, ignore_index=True)
-        predictions_file = os.path.join(RESULTS_DIR, 'predictions', f'{station_name}_predictions.csv')
+        predictions_file = os.path.join(CONFIG['RESULTS_DIR'], CONFIG['PREDICTIONS_SUBDIR'], f'{station_name}_predictions.csv')
         all_predictions.to_csv(predictions_file, index=False, encoding='utf-8-sig')
         print(f"预测结果已保存到: {predictions_file}")
     
@@ -421,7 +473,7 @@ def visualize_results(metrics_df, station_name):
     axes[2].tick_params(axis='x', rotation=45)
     
     plt.tight_layout()
-    viz_file = os.path.join(VISUALIZATIONS_DIR, f'{station_name}_metrics_comparison.png')
+    viz_file = os.path.join(CONFIG['VISUALIZATIONS_DIR'], f'{station_name}_metrics_comparison.png')
     plt.savefig(viz_file, dpi=300, bbox_inches='tight')
     plt.close()
     print(f"可视化结果已保存到: {viz_file}")
@@ -429,7 +481,7 @@ def visualize_results(metrics_df, station_name):
 def process_station(station_file, data_dir=None):
     """处理单个站点"""
     if data_dir is None:
-        data_dir = PREPARED_DATA_DIR
+        data_dir = CONFIG['PREPARED_DATA_DIR']
     
     station_name = station_file.replace('_hourly_prepared.csv', '')
     print(f"\n处理站点: {station_name}")
@@ -449,12 +501,11 @@ def process_station(station_file, data_dir=None):
     data_combined['target'] = y
     data_combined['日期'] = dates
     
-    # 取出2025年11月01日之后的数据作为最终验证集
-    mask_val = pd.to_datetime(data_combined['日期']) >= '2025-11-01'
+    # 根据配置的时间范围划分数据集
+    mask_val = pd.to_datetime(data_combined['日期']) >= CONFIG['VALIDATION_DATE_START']
     valset_data = data_combined[mask_val]
     
-    # 取出2025年11月01日之前的数据作为训练集
-    mask_train = pd.to_datetime(data_combined['日期']) < '2025-11-01'
+    mask_train = pd.to_datetime(data_combined['日期']) < CONFIG['VALIDATION_DATE_START']
     trainset_data = data_combined[mask_train]
     
     # 分离特征和目标变量
@@ -520,11 +571,11 @@ def main():
     print("开始训练模型...")
     
     # 优先尝试加载hourly数据文件
-    hourly_files = [f for f in os.listdir(HOURLY_DATA_DIR) if f.endswith('_hourly_prepared.csv')]
+    hourly_files = [f for f in os.listdir(CONFIG['HOURLY_DATA_DIR']) if f.endswith('_hourly_prepared.csv')]
     if hourly_files:
         print("使用hourly数据文件进行训练")
         prepared_files = hourly_files
-        data_dir = HOURLY_DATA_DIR
+        data_dir = CONFIG['HOURLY_DATA_DIR']
     
     all_metrics = []
     
@@ -542,7 +593,7 @@ def main():
     # 合并所有站点的性能指标
     if all_metrics:
         combined_metrics = pd.concat(all_metrics, ignore_index=True)
-        combined_metrics_file = os.path.join(RESULTS_DIR, 'all_stations_metrics.csv')
+        combined_metrics_file = os.path.join(CONFIG['RESULTS_DIR'], 'all_stations_metrics.csv')
         combined_metrics.to_csv(combined_metrics_file, index=False, encoding='utf-8-sig')
         print(f"\n所有站点的综合性能指标已保存到: {combined_metrics_file}")
         
@@ -569,7 +620,7 @@ def main():
         # axes[2].tick_params(axis='x', rotation=45)
         
         # plt.tight_layout()
-        # avg_viz_file = os.path.join(VISUALIZATIONS_DIR, 'average_metrics_comparison.png')
+        # avg_viz_file = os.path.join(CONFIG['VISUALIZATIONS_DIR'], 'average_metrics_comparison.png')
         # plt.savefig(avg_viz_file, dpi=300, bbox_inches='tight')
         # plt.close()
         # print(f"模型平均性能对比图已保存到: {avg_viz_file}")
