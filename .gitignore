@@ -2,3 +2,6 @@
 Tmp/
 __pycache__/
 model/
+*.csv
+*.png
+*.pkl
