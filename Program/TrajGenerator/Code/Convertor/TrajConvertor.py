@@ -21,6 +21,8 @@ import warnings  # 用于警告控制
 # import math  # 数学库
 # import powerlaw  # 用于幂律分布拟合
 from math import sqrt, sin, cos, pi, asin, pow, ceil  # 数学运算
+from optimized_radiation_od_matrix import radiation_od_matrix_optimized
+import os
 
 # 忽略警告
 warnings.filterwarnings('ignore')
@@ -127,7 +129,21 @@ def radiation_od_matrix(spatial_tessellation, M, alpha=0, beta=1):
 
 # 3. Act2Loc 模型
 def weighted_random_selection(weights):
-    return np.searchsorted(np.cumsum(weights)[:-1], random())
+    weights = np.asarray(weights)
+    if len(weights) == 0:
+        return 0  # 或抛出异常
+    if len(weights) == 1:
+        return 0  # 只有一个选项时返回0
+    
+    cumsum_weights = np.cumsum(weights)
+    if cumsum_weights[-1] == 0:
+        # 如果所有权重都是0，随机选择一个索引
+        return np.random.randint(0, len(weights))
+    
+    # 归一化
+    cumsum_weights = cumsum_weights / cumsum_weights[-1]
+    r = random()
+    return np.searchsorted(cumsum_weights, r)
 
 class Act2Loc:
     def __init__(self):
@@ -141,15 +157,46 @@ class Act2Loc:
 
     # 返回频率最高的地点
     def __frequency_return(self):
-        index = weighted_random_selection(list(self.location2visits.values()))
-        next_location = list(self.location2visits.keys())[index]
-        return next_location
+        if len(self.location2visits) == 0:
+        # 如果没有访问过任何地点，返回家
+            return self.home
+        weights = list(self.location2visits.values())
+        if len(weights) == 0 or sum(weights) == 0:
+            # 如果权重全为0，返回家
+            return self.home
+            
+        try:
+            index = weighted_random_selection(weights)
+            locations = list(self.location2visits.keys())
+            next_location = locations[index]
+            return next_location
+        except IndexError:
+            # 如果索引超出范围，返回第一个地点
+            return list(self.location2visits.keys())[0]
 
     # 优先选择探索未访问过的地点
     def __preferential_exploration(self, current_location):
+        max_attempts = 100  # 设置最大尝试次数
+        attempts = 0
+        
         next_location = weighted_random_selection(self.od_matrix[current_location])
-        while next_location in self.other.values():
+        
+        while next_location in self.other.values() and attempts < max_attempts:
             next_location = weighted_random_selection(self.od_matrix[current_location])
+            attempts += 1
+        
+        # 如果尝试次数过多仍未找到合适位置，从可用位置中随机选择
+        if attempts >= max_attempts:
+            # 获取所有可能的位置
+            all_locations = range(len(self.od_matrix))
+            # 过滤掉已被其他活动占用的位置
+            available_locations = [loc for loc in all_locations if loc not in self.other.values()]
+            
+            if available_locations:  # 如果还有可用位置
+                next_location = choice(available_locations)
+            else:  # 如果所有位置都被占用了，返回当前地点
+                next_location = current_location
+        
         return next_location
 
     # 选择下一个地点
@@ -158,13 +205,17 @@ class Act2Loc:
 
         if S == 0:  # 初始位置为家
             return self.__preferential_exploration(self.home)
-
+        if random() < self.rho:
+            # 如果已访问地点数量大于0，则尝试返回高频访问地点
+            if len(self.location2visits) > 0:
+                return self.__frequency_return()
+            else:
+                return self.__preferential_exploration(current_location)
         current_location = self.trajectory[-1]
         return self.__preferential_exploration(current_location)
 
     # 生成轨迹
-    def move(self, home=None, work=None, diary_mobility=None, spatial_tessellation=None,
-             od_matrix=None, location_set=None, walk_nums=0):
+    def move(self, home=None, work=None, diary_mobility=None, od_matrix=None, location_set=None):
 
         self.od_matrix = od_matrix
         self.trajectory = []
@@ -202,6 +253,7 @@ class Act2Loc:
                     next_location = self.other[self.diary_mobility[i]]
 
             self.trajectory.append(next_location)
+            self.location2visits[next_location] += 1
             i += 1
 
         # 根据访问频率排序
@@ -221,7 +273,7 @@ class Act2Loc:
         return self.mobility
 
 # 处理轨迹生成
-def func(diary_mobility):
+def func(diary_mobility, trajectory_generator, home, work_matrix, other_matrix):
     other_set = set()
     for row in range(len(diary_mobility)):
         if diary_mobility[row] != 'H' and diary_mobility[row] != 'W':
@@ -282,14 +334,21 @@ def csv_to_row_col_value(df, index_start=1):
 
 if __name__ == '__main__':
     # 1. 加载空间划分数据
-    # tessellation = gpd.read_file(r'Act2Loc-main\data\1km-grids\sz_1km.shp')
     tessellation = pd.read_csv(r'../../Data/PopulationDensity/武汉市_2023041000_1km_uniform_prob.csv', header=None)
+    # 提取文件名中的日期部分
+    filename = os.path.basename(r'../../Data/PopulationDensity/武汉市_2023041000_1km_uniform_prob.csv')
+    date_part = filename.split('_')[2]
     tessellation = csv_to_row_col_value(tessellation)
     spatial_tessellation, M = load_spatial_tessellation(tessellation)
 
     # 2. 计算概率矩阵
-    work_matrix = radiation_od_matrix(spatial_tessellation, M, alpha=0.13, beta=0.61)
-    other_matrix = radiation_od_matrix(spatial_tessellation, M, alpha=0.01, beta=0.45)
+    # work_matrix = radiation_od_matrix(spatial_tessellation, M, alpha=0.13, beta=0.61)
+    work_matrix = radiation_od_matrix_optimized(spatial_tessellation, M, alpha=0.13, beta=0.61, method='gpu')
+    # other_matrix = radiation_od_matrix(spatial_tessellation, M, alpha=0.01, beta=0.45)
+    other_matrix = radiation_od_matrix_optimized(spatial_tessellation, M, alpha=0.01, beta=0.45, method='gpu')
+    # 保存概率矩阵（使用压缩格式以减小文件大小）
+    # from compressed_storage_utils import save_matrices_efficiently
+    # save_matrices_efficiently(work_matrix, other_matrix, date_part, compression_method='npz', precision='float32')
 
     # 3. 加载活动类型序列（由于隐私问题，真实数据集未公开，替换activity.pkl为生成数据即可）
     activity = []
@@ -314,6 +373,9 @@ if __name__ == '__main__':
 
         for item in range(flow):
             diary_mobility = choice(activity_set)
-            diary_mobilitys.append(diary_mobility)
+            # diary_mobilitys.append(diary_mobility)
+            trajectory = func(diary_mobility, trajectory_generator, home, work_matrix, other_matrix)
+            synthetic_trajectory.append(trajectory)
 
-        synthetic_trajectory.extend(list(map(func, diary_mobilitys)))
+
+        # synthetic_trajectory.extend(list(map(func, diary_mobilitys)))
