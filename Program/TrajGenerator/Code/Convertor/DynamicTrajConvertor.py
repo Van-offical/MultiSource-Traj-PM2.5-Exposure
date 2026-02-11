@@ -13,6 +13,7 @@ CONFIG = {
     'RESULT_DIR': '../../Result',
     'POPULATION_DENSITY_PATH': '../../Data/PopulationDensity',
     'DEFAULT_POP_FILE': '武汉市_2024011600_1km_uniform_prob.csv',
+    'SEQUENCE_FILE_NAME': 'generated_sequences_20260126_021004.csv',
     
     # OD矩阵参数
     'WORK_MATRIX_PARAMS': {'alpha': 0.13, 'beta': 0.61},
@@ -37,6 +38,8 @@ CONFIG = {
     'MAX_EXPLORATION_ATTEMPTS': 100
 }
 
+
+
 # 导入所需的库
 from tkinter import NO
 import geopandas as gpd  # 用于地理数据处理
@@ -56,6 +59,10 @@ from optimized_radiation_od_matrix import radiation_od_matrix_optimized
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import threading
+
+# 全局其他地图，用于存储其他活动的位置映射
+GLOBAL_OTHER_MAP = {}
+GLOBAL_OTHER_LOCK = threading.Lock()
 
 def load_spatial_tessellation(tessellation):
     """
@@ -141,6 +148,17 @@ def id_distance(row_col1, row_col2):
     row2, col2 = row_col2
     return sqrt((row1-row2)**2 + (col1-col2)**2)
 
+def fast_choice_from_row(prob_row):
+    """基于概率行的高速采样"""
+    return np.random.choice(len(prob_row), p=prob_row)
+
+def process_batch(states_batch, od_matrix):
+    for s in states_batch:
+        if not s.completed:
+            s.step(od_matrix)
+
+
+
 class DynamicODCalculator:
     """动态OD矩阵计算器类，用于根据时间计算不同的OD矩阵"""
     
@@ -213,232 +231,155 @@ class DynamicODCalculator:
         return od_matrix
 
 class IndividualState:
-    """个体状态管理类，用于跟踪个体的轨迹和活动状态"""
-    
-    def __init__(self, home = None, work=None, diary_mobility=None, current_time=None):
-        """
-        初始化个体状态
-        
-        参数:
-            home: 家的位置索引
-            work: 工作地的位置索引
-            diary_mobility: 日常活动序列
-            current_time: 当前时间
-        """
-        self.home = home
-        self.work = work
-        self.diary_mobility = diary_mobility
-        self.current_time = current_time
-        self.act2loc = Act2Loc(home, work, diary_mobility)
-        self.completed = False  # 是否已完成
-    
-    def get_current_index(self):
-        """获取当前活动索引"""
-        return self.act2loc.current_index
 
-    def get_current_activity(self):
-        """获取当前活动"""
-        if self.act2loc.current_index < len(self.diary_mobility):
-            return self.diary_mobility[self.act2loc.current_index]
-        return None
-    
-    def get_trajectory(self):
-        """获取当前轨迹"""
-        return self.act2loc.trajectory
-    
-    def advance_to_next_activity(self):
-        """判断是否可以前进到下一个活动"""
-        return self.act2loc.current_index < len(self.diary_mobility)
-    
-    def add_location_visit(self, location):
-        """增加位置访问次数"""
-        self.act2loc.location2visits[location] += 1
+    def __init__(self, home, work, diary_mobility, n_locations):
 
-    def move(self, od_matrix):
-        """移动到下一个位置"""
-        self.act2loc.move(od_matrix)
-        return self.get_current_activity()
+        self.act2loc = Act2Loc(home, work, diary_mobility, n_locations)
+        self.completed = False
+
+    def step(self, od_matrix):
+        self.completed = self.act2loc.move(od_matrix)
+
 
 def weighted_random_selection(weights):
     """
-    根据权重进行随机选择
+    根据权重进行随机选择 - 高性能优化版本
     
     参数:
-        weights: 权重列表
+        weights: 权重列表或numpy数组
         
     返回:
         int: 选中的索引
     """
-    weights = np.asarray(weights)
-    if len(weights) == 0:
-        return 0  # 或抛出异常
-    if len(weights) == 1:
-        return 0  # 只有一个选项时返回0
+    # 避免不必要的数组转换
+    if isinstance(weights, np.ndarray):
+        w_array = weights
+    else:
+        w_array = np.asarray(weights)
     
-    cumsum_weights = np.cumsum(weights)
-    if cumsum_weights[-1] == 0:
-        # 如果所有权重都是0，随机选择一个索引
-        return np.random.randint(0, len(weights))
+    n = len(w_array)
+    if n == 0:
+        return 0
+    if n == 1:
+        return 0
     
-    # 归一化
-    cumsum_weights = cumsum_weights / cumsum_weights[-1]
-    r = random()
-    return np.searchsorted(cumsum_weights, r)
+    # 使用更快的累积求和算法
+    total_weight = np.sum(w_array)
+    if total_weight <= 0:
+        # 如果总权重小于等于0，返回随机索引
+        return np.random.randint(0, n)
+    
+    # 使用更高效的随机选择算法
+    r = np.random.random() * total_weight
+    cumulative_sum = 0.0
+    
+    for i in range(n):
+        cumulative_sum += w_array[i]
+        if r <= cumulative_sum:
+            return i
+    
+    # 保险起见，返回最后一个索引
+    return n - 1
 
 class Act2Loc:
-    """Act2Loc模型类，用于将活动序列转换为位置轨迹"""
-    
-    def __init__(self, home=None, work=None, diary_mobility=None):
-        """
-        初始化Act2Loc模型
-        
-        参数:
-            home: 家的位置索引
-            work: 工作地的位置索引
-            diary_mobility: 日常活动序列
-        """
-        self.current_index = 0  # 当前活动索引
+
+    def __init__(self, home=None, work=None, diary_mobility=None, n_locations=None):
+
+        self.current_index = 0
         self.home = home
         self.work = work
         self.diary_mobility = diary_mobility
-        self.trajectory = []  # 已生成的轨迹
-        self.location2visits = defaultdict(int)  # 访问频次
-        self.other = defaultdict(int)
-        self.frequency = []
+        self.diary_len = len(diary_mobility)
+
+        self.has_work = ('W' in diary_mobility)
+
+        self.trajectory = []
+
+        # 🚀 numpy替代dict
+        self.location_visits = np.zeros(n_locations, dtype=np.int32)
+
+        # self.other = {}
+        self._occupied_locations_set = set()
+
         self.rho = CONFIG['ACT2LOC_RHO']
-        self.gamma = CONFIG['ACT2LOC_GAMMA']
 
-        self.beta = CONFIG['ACT2LOC_BETA']
-        self.tau = CONFIG['ACT2LOC_TAU']
+    # ---------------------
 
-    def __frequency_return(self):
-        """
-        返回频率最高的地点
-        """
-        if len(self.location2visits) == 0:
-            # 如果没有访问过任何地点，返回家
-            return self.home
-        
-        weights = list(self.location2visits.values())
-        if len(weights) == 0 or sum(weights) == 0:
-            # 如果权重全为0，返回家
-            return self.home
-            
-        try:
-            index = weighted_random_selection(weights)
-            locations = list(self.location2visits.keys())
-            next_location = locations[index]
-            return next_location
-        except IndexError:
-            # 如果索引超出范围，返回第一个地点
-            return list(self.location2visits.keys())[0]
+    def frequency_return(self):
+        visits = self.location_visits
+        total = visits.sum()
+        if total == 0:
+            current = self.trajectory[-1] if self.trajectory else self.home
+            return self.preferential_exploration(current, od_matrix)
+        probs = visits / total
+        return np.random.choice(len(probs), p=probs)
 
-    def __preferential_exploration(self, current_location):
-        """
-        优先选择探索未访问过的地点
-        
-        参数:
-            current_location: 当前位置
-            
-        返回:
-            int: 下一个位置的索引
-        """
-        max_attempts = CONFIG['MAX_EXPLORATION_ATTEMPTS']  # 设置最大尝试次数
-        attempts = 0
-        
-        next_location = weighted_random_selection(self.od_matrix[current_location])
-        
-        while next_location in self.other.values() and attempts < max_attempts:
-            next_location = weighted_random_selection(self.od_matrix[current_location])
-            attempts += 1
-        
-        # 如果尝试次数过多仍未找到合适位置，从可用位置中随机选择
-        if attempts >= max_attempts:
-            # 获取所有可能的位置
-            all_locations = range(len(self.od_matrix))
-            # 过滤掉已被其他活动占用的位置
-            available_locations = [loc for loc in all_locations if loc not in self.other.values()]
-            
-            if available_locations:  # 如果还有可用位置
-                next_location = choice(available_locations)
-            else:  # 如果所有位置都被占用了，返回当前地点
-                next_location = current_location
-        
-        return next_location
+    # ---------------------
 
-    def choose_location(self):
-        """
-        选择下一个地点
-        
-        返回:
-            int: 下一个位置的索引
-        """
-        S = len(self.location2visits)  # 已访问地点数
+    def preferential_exploration(self, current_location, od_matrix):
 
-        if S == 0:  # 初始位置为家
-            return self.__preferential_exploration(self.home)
+        probs = od_matrix[current_location]
 
-        # 根据概率决定是返回高频地点还是探索新地点
-        if random() < self.rho:  # self.rho 通常是0.6
-            # 尝试返回高频访问的地点
-            if len(self.location2visits) > 0:
-                return self.__frequency_return()
-            else:
-                # 如果没有访问过任何地点，仍然探索
-                current_location = self.trajectory[-1] if self.trajectory else self.home
-                return self.__preferential_exploration(current_location)
+        for _ in range(CONFIG['MAX_EXPLORATION_ATTEMPTS']):
+            loc = fast_choice_from_row(probs)
+
+            if loc == self.home:
+                continue
+            if self.work is not None and loc == self.work:
+                continue
+            if loc in self._occupied_locations_set:
+                continue
+
+            self._occupied_locations_set.add(loc)
+            return loc
+
+        return current_location
+
+
+    # ---------------------
+
+    def choose_location(self, od_matrix):
+
+        if self.location_visits.sum() == 0:
+            return self.preferential_exploration(self.home, od_matrix)
+
+        if random() < self.rho:
+            return self.frequency_return()
+
+        current = self.trajectory[-1] if self.trajectory else self.home
+        return self.preferential_exploration(current, od_matrix)
+
+    # ---------------------
+
+    def move(self, od_matrix):
+
+        if self.current_index >= self.diary_len:
+            return False
+
+        act = self.diary_mobility[self.current_index]
+
+        if act == 'H':
+            loc = self.home
+
+        elif act == 'W':
+            loc = self.work
         else:
-            # 探索新地点
-            current_location = self.trajectory[-1] if self.trajectory else self.home
-            return self.__preferential_exploration(current_location)
+            loc = GLOBAL_OTHER_MAP.get(act)
+            if loc is None:
+                new_loc = self.choose_location(od_matrix)
+                with GLOBAL_OTHER_LOCK:
+                    loc = GLOBAL_OTHER_MAP.get(act)
+                    if loc is None:
+                        GLOBAL_OTHER_MAP[act] = new_loc
+                        loc = new_loc
 
-    def move(self, od_matrix=None):
-        """
-        生成轨迹移动
-        
-        参数:
-            od_matrix: OD矩阵
-            
-        返回:
-            tuple: (trajectory, current_index)
-        """
-        self.od_matrix = od_matrix.copy()
-        if "W" in set(self.diary_mobility):
-            self.od_matrix[self.home][self.work] = 0  # 家 -> 工作地
-            sum_odm = np.sum(od_matrix[self.home])
-            if sum_odm > 0.0:
-                self.od_matrix[self.home] /= sum_odm
+        self.trajectory.append(loc)
+        if act != 'H' and act != 'W':
+            self.location_visits[loc] += 1
+        self.current_index += 1
 
-            self.od_matrix[self.work][self.home] = 0  # 工作地 -> 家
-            sum_odm = np.sum(od_matrix[self.work])
-            if sum_odm > 0.0:
-                self.od_matrix[self.work] /= sum_odm
+        return self.current_index >= self.diary_len
 
-        i = self.current_index
-        if i < len(self.diary_mobility):
-            if self.diary_mobility[i] == 'H':
-                next_location = self.home
-            elif self.diary_mobility[i] == 'W':
-                next_location = self.work
-            else:
-                if len(self.other) == 0 or self.diary_mobility[i] not in self.other.keys():
-                    next_location = self.choose_location()
-                    self.other[self.diary_mobility[i]] = next_location
-                else:
-                    next_location = self.other[self.diary_mobility[i]]
-
-            self.trajectory.append(next_location)
-            self.location2visits[next_location] += 1  # 修复：更新访问次数
-            i += 1
-            self.current_index = i
-
-        # 根据访问频率排序
-        self.frequency = sorted(self.location2visits.items(), key=lambda d: d[1], reverse=True)
-
-        # 清除od_matrix缓存
-        self.od_matrix = None
-
-        return self.trajectory, i
 
 class TimeSliceTrajectoryGenerator:
     """时间切片轨迹生成器类，用于按时间切片生成个体轨迹"""
@@ -469,67 +410,48 @@ class TimeSliceTrajectoryGenerator:
         """
         return self.hours_list[int(weekday) * 24 + int(hour)]
     
-    def generate_trajectories_by_time_slice(self, individual_data_list):
-        """
-        按时间切片生成轨迹
-        
-        参数:
-            individual_data_list: 包含每个个体的基本信息（home, work, diary_mobility等）
-            
-        返回:
-            list: 所有个体的轨迹列表
-        """
-        # 初始化所有个体的状态
-        states = {}
-        for i, data in enumerate(individual_data_list):
-            state = IndividualState(
-                home=data['home'],
-                work=data['work'],
-                diary_mobility=data['diary_mobility']
-            )
-            states[i] = state
-        
-        # 按时间切片处理
-        for hour in self.hours_list:
-            print(f"Processing hour: {hour}")
-            
-            # 计算当前小时的OD矩阵
-            # work_matrix = self.calculator.get_od_matrix_for_time(
-            #     hour, alpha=0.13, beta=0.61, matrix_type='work'
-            # )
-            other_matrix = self.calculator.get_od_matrix_for_time(
-                hour, alpha=CONFIG['OTHER_MATRIX_PARAMS']['alpha'], 
-                beta=CONFIG['OTHER_MATRIX_PARAMS']['beta'], 
-                matrix_type='other'
-            )
-            
-            # 并行处理所有个体，处理当前小时的活动
-            # 获取未完成的个体列表
-            incomplete_states = {k: v for k, v in states.items() if not v.completed}
-            
-            # 使用线程池并行处理
-            with ThreadPoolExecutor(max_workers=min(len(incomplete_states), os.cpu_count())) as executor:
-                # 提交任务
-                future_to_indiv_id = {
-                    executor.submit(self._process_single_individual, state, other_matrix): indiv_id 
-                    for indiv_id, state in incomplete_states.items()
-                }
-                
-                # 处理完成的任务
-                for future in tqdm(as_completed(future_to_indiv_id), 
-                                  total=len(future_to_indiv_id), 
-                                  desc=f"Processing hour {hour}"):
-                    indiv_id = future_to_indiv_id[future]
-                    try:
-                        # 获取处理结果并更新状态
-                        completed = future.result()
-                        if completed:
-                            states[indiv_id].completed = True
-                    except Exception as exc:
-                        print(f'Individual {indiv_id} generated an exception: {exc}')
-        
-        # 收集所有个体的完整轨迹
-        return [state.get_trajectory() for state in states.values()]
+    def generate_trajectories_by_time_slice(self,individual_data_list):
+
+        print("Initializing states...")
+
+        # 🚀 提前获取location数
+        sample_matrix = self.calculator.get_od_matrix_for_time(self.hours_list[0])
+        n_locations = sample_matrix.shape[0]
+
+        states = [
+            IndividualState(d['home'], d['work'], d['diary_mobility'], n_locations)
+            for d in individual_data_list
+        ]
+
+        batch_size = 100
+
+        with ThreadPoolExecutor(max_workers=os.cpu_count()) as executor:
+
+            for hour in self.hours_list:
+
+                print("Hour:", hour)
+
+                od_matrix = self.calculator.get_od_matrix_for_time(hour)
+
+                active_states = [s for s in states if not s.completed]
+                if not active_states:
+                    break
+
+                batches = [
+                    active_states[i:i+batch_size]
+                    for i in range(0, len(active_states), batch_size)
+                ]
+
+                futures = [
+                    executor.submit(process_batch, batch, od_matrix)
+                    for batch in batches
+                ]
+
+                for _ in tqdm(as_completed(futures), total=len(futures)):
+                    pass
+
+        return [s.act2loc.trajectory for s in states]
+
     
     def should_process_in_this_hour(self, hour, state, time_slice=168):
         """
@@ -583,19 +505,17 @@ class TimeSliceTrajectoryGenerator:
         """
         if state.completed:
             return True  # 已完成的个体直接返回
-        
+         # 通过引用传递而不是复制来优化性能
+        current_location = state.move(other_matrix)
         # 处理当前小时的活动
         current_activity = state.get_current_activity()
+        if not current_activity:
+            return state.completed
         
-        # if current_activity and self.should_process_in_this_hour(hour, state, time_slice=168):
-        if current_activity:
-            # 生成当前时间点的轨迹点
-            current_location = self.process_activity(
-                state, other_matrix
-            )
-            # 移动到下一个活动
-            if not state.advance_to_next_activity():
-                return True  # 标记为完成
+        # 直接更新状态而不是通过方法调用
+        if state.act2loc.current_index >= len(state.diary_mobility):
+            state.completed = True
+            return True
         
         return state.completed
 
@@ -701,11 +621,17 @@ def main():
     )
     
     # 加载活动类型序列
-    activity_set_path = f"{CONFIG['RESULT_DIR']}/generated_sequences_20260126_021004.csv"
+    activity_set_path = f"{CONFIG['RESULT_DIR']}/{CONFIG['SEQUENCE_FILE_NAME']}"
     activity_set = pd.read_csv(activity_set_path, header=None)
     activity_set = activity_set.drop(columns=[0]).values.tolist()
-
-
+    ALL_ACTIVITY_CODES = set()
+    for seq in activity_set:
+        for a in seq:
+            if a not in ('H','W'):
+                ALL_ACTIVITY_CODES.add(a)
+    print(f"Total activity codes: {len(ALL_ACTIVITY_CODES)}")
+    for act in ALL_ACTIVITY_CODES:
+        GLOBAL_OTHER_MAP[act] = None
     # 选择个体数量和居住地（示例）
     individuals = CONFIG['INDIVIDUAL_COUNT']
     value_sum = home_tessellation["value"].sum()

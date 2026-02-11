@@ -56,11 +56,11 @@ CONFIG = {
     'data_processing': {
         'model_selection': 'SVR',  # 选择的模型
         'filter_year': 2025,      # 年份过滤
-        'filter_month': 9,        # 月份过滤
-        'default_start_date': '2025-06-01',  # 默认开始日期
-        'default_end_date': '2025-10-01',    # 默认结束日期
-        'analysis_start_date': '2025-09-01 00:00:00', # 分析开始日期
-        'analysis_end_date': '2025-09-02 00:00:00',   # 分析结束日期
+        'filter_month': 4,        # 月份过滤
+        'default_start_date': '2025-04-13',  # 默认开始日期
+        'default_end_date': '2025-04-19',    # 默认结束日期
+        'analysis_start_date': '2025-04-19 00:00:00', # 分析开始日期
+        'analysis_end_date': '2025-04-20 00:00:00',   # 分析结束日期
         'value_column': 'Actual'  # 使用的实际值列名
     }
 }
