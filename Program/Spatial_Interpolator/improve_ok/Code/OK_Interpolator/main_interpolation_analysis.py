@@ -37,7 +37,8 @@ CONFIG = {
         'interpolation_results_subfolder': 'Result\\interpolation_results',
         'evaluation_results_subfolder': 'Result\\interpolation_evaluation_results',
         'visualization_subfolder': 'Result\\visualizations',
-        'batch_kriging_subfolder': 'Result\\batch_kriging_results'
+        'batch_kriging_subfolder': 'Result\\batch_kriging_results',
+        'batch_idw_subfolder': 'Result\\batch_idw_results'
     },
     
     # 插值参数设置
@@ -56,11 +57,11 @@ CONFIG = {
     'data_processing': {
         'model_selection': 'SVR',  # 选择的模型
         'filter_year': 2025,      # 年份过滤
-        'filter_month': 4,        # 月份过滤
-        'default_start_date': '2025-04-13',  # 默认开始日期
-        'default_end_date': '2025-04-19',    # 默认结束日期
-        'analysis_start_date': '2025-04-19 00:00:00', # 分析开始日期
-        'analysis_end_date': '2025-04-20 00:00:00',   # 分析结束日期
+        'filter_month': 10,        # 月份过滤
+        'default_start_date': '2025-07-13',  # 默认开始日期
+        'default_end_date': '2025-07-19',    # 默认结束日期
+        'analysis_start_date': '2025-10-20 00:00:00', # 分析开始日期
+        'analysis_end_date': '2025-10-27 00:00:00',   # 分析结束日期
         'value_column': 'Actual'  # 使用的实际值列名
     }
 }
@@ -89,6 +90,7 @@ class InterpolationAnalyzer:
         self.evaluation_results_path = os.path.join(base_path, file_paths['evaluation_results_subfolder'])
         self.visualization_path = os.path.join(base_path, file_paths['visualization_subfolder'])
         self.batch_kriging_path = os.path.join(base_path, file_paths['batch_kriging_subfolder'])
+        self.batch_idw_path = os.path.join(base_path, file_paths['batch_idw_subfolder'])
         
         # 创建必要的目录
         os.makedirs(self.supplementary_sites_path, exist_ok=True)
@@ -883,7 +885,7 @@ class InterpolationAnalyzer:
                 variogram_model='linear',
                 nlags=30,                      
                 weight=True,                   
-                verbose=True
+                verbose=False
             )
 
             # 定义整个区域的网格
@@ -898,6 +900,96 @@ class InterpolationAnalyzer:
         except Exception as e:
             print(f"克里金批量预测失败: {e}")
             return np.full(region_size, np.nan)
+
+    def perform_batch_idw(self, date_str, region_size=(90, 120), power=None):
+        """
+        对指定时间点，基于所有观测点执行批量IDW插值
+        """
+        # 使用配置中的默认IDW幂参数，如果未指定
+        if power is None:
+            power = CONFIG['interpolation_params']['idw_power']
+        
+        # 1. 准备所有观测点数据（原始 + 补充站点）
+        all_points = []
+        
+        # 原始站点
+        for _, row in self.station_info.iterrows():
+            station_name = row['station_name']
+            grid_id = row['grid_id']
+            x, y = self.get_gird_xy(grid_id)
+            if station_name in self.all_predictions:
+                pred_df = self.all_predictions[station_name]
+                matched = pred_df[pred_df['Date'] == pd.to_datetime(date_str)]
+                if not matched.empty:
+                    val = matched.iloc[0][CONFIG['data_processing']['value_column']]
+                    all_points.append([x, y, val])
+        
+        # 补充站点（如果需要）
+        for _, sup_row in self.supplementary_sites.iterrows():
+            grid_id = sup_row['similar_grid_id']
+            x, y = self.get_gird_xy(grid_id)
+            sup_df = self.assigned_supplementary_values.get(grid_id, pd.DataFrame())
+            if not sup_df.empty:
+                matched = sup_df[sup_df['Date'] == date_str]
+                if not matched.empty:
+                    val = matched.iloc[0][CONFIG['data_processing']['value_column']]
+                    all_points.append([x, y, val])
+        
+        if len(all_points) < 1:  # IDW只需要一个点即可插值
+            print(f"时间 {date_str} 观测点不足，跳过")
+            return np.full(region_size, np.nan)
+
+        points = np.array(all_points, dtype=np.float64)
+        x_obs, y_obs, z_obs = points[:, 0], points[:, 1], points[:, 2]
+        x_obs = x_obs.astype(float)
+        y_obs = y_obs.astype(float)
+        z_obs = z_obs.astype(float)
+
+        try:
+            # 定义整个区域的网格
+            rows, cols = region_size
+            # 创建目标网格坐标
+            target_x_coords, target_y_coords = np.meshgrid(np.arange(1, rows + 1), np.arange(1, cols + 1), indexing='ij')
+            
+            # 计算所有网格点到所有观测点的距离矩阵
+            # target_x_coords.shape = (rows, cols), x_obs.shape = (n_points,)
+            # 通过广播机制计算距离
+            dist_x = target_x_coords[:, :, np.newaxis] - x_obs[np.newaxis, np.newaxis, :]  # (rows, cols, n_points)
+            dist_y = target_y_coords[:, :, np.newaxis] - y_obs[np.newaxis, np.newaxis, :]  # (rows, cols, n_points)
+            distances = np.sqrt(dist_x**2 + dist_y**2)  # (rows, cols, n_points)
+            
+            # 避免除零错误
+            distances = np.where(distances == 0, 1e-10, distances)
+            
+            # 计算权重
+            weights = 1 / (distances ** power)  # (rows, cols, n_points)
+            
+            # 计算加权平均值
+            weighted_sum = np.sum(weights * z_obs[np.newaxis, np.newaxis, :], axis=2)  # (rows, cols)
+            weight_sum = np.sum(weights, axis=2)  # (rows, cols)
+            
+            z_pred = weighted_sum / weight_sum  # (rows, cols)
+
+            return z_pred
+
+        except Exception as e:
+            print(f"IDW批量预测失败: {e}")
+            return np.full(region_size, np.nan)
+
+    def perform_batch_idw_for_time_range(self, start_date, end_date, region_size=(90, 120), power=None):
+        """
+        对指定时间范围，对每个时间点执行批量IDW插值
+        """
+        date_range = pd.date_range(start=start_date, end=end_date, freq='H')
+        for date_str in date_range.strftime('%Y-%m-%d %H:%M:%S'):
+            print(f"正在处理时间 {date_str} 的批量IDW插值...")
+            z_pred = self.perform_batch_idw(date_str, region_size, power)
+            
+            # 保存结果为csv - 清理日期字符串以用于文件名
+            df = pd.DataFrame(z_pred)
+            filename_safe_date = date_str.replace(':', '-').replace(' ', '_')
+            df.to_csv(os.path.join(self.batch_idw_path, f"{filename_safe_date}_idw.csv"), index=False, header=False)
+            print(f"时间 {date_str} 的批量IDW插值完成")
 
     def perform_batch_kriging_for_time_range(self, start_date, end_date, region_size=(90, 120)):
         """
@@ -973,7 +1065,8 @@ def main():
     # analyzer.analyze_all_grids(analysis_start_date, analysis_end_date)
     # print("所有网格分析完成")
 
-    analyzer.perform_batch_kriging_for_time_range(analysis_start_date, analysis_end_date)
+    # analyzer.perform_batch_kriging_for_time_range(analysis_start_date, analysis_end_date)
+    analyzer.perform_batch_idw_for_time_range(analysis_start_date, analysis_end_date)
     print("所有网格分析完成")
 
 if __name__ == "__main__":

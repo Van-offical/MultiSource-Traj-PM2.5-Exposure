@@ -10,11 +10,11 @@ import os
 # 数据文件路径配置
 DATA_CONFIG = {
     # 输入数据路径
-    'TRAJECTORY_DATA_PATH': '../../Result/synthetic_trajectories_row_col.csv',  # 轨迹数据文件
+    'TRAJECTORY_DATA_PATH': '../../Result/traj/synthetic_trajectories_2_row_col.csv',  # 轨迹数据文件
     'TRIP_DATA_PATH': '../../Result/trip_data.csv',  # 出行数据文件（备用）
     
     # 输出结果路径
-    'OUTPUT_DIR': '../../Result/visual_result/',
+    'OUTPUT_DIR': '../../Result/visual_result/traj_2',
     
     # 地图相关数据（如果需要）
     'GRID_DEFINITION_PATH': '../../Data/grid_definition.csv',  # 网格定义文件

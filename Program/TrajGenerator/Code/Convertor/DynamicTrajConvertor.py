@@ -13,7 +13,7 @@ CONFIG = {
     'RESULT_DIR': '../../Result',
     'POPULATION_DENSITY_PATH': '../../Data/PopulationDensity',
     'DEFAULT_POP_FILE': '武汉市_2024011600_1km_uniform_prob.csv',
-    'SEQUENCE_FILE_NAME': 'generated_sequences_20260126_021004.csv',
+    'SEQUENCE_FILE_NAME': '/seq/generated_sequences_20260126_021004.csv',
     
     # OD矩阵参数
     'WORK_MATRIX_PARAMS': {'alpha': 0.13, 'beta': 0.61},
@@ -298,7 +298,7 @@ class Act2Loc:
         # 🚀 numpy替代dict
         self.location_visits = np.zeros(n_locations, dtype=np.int32)
 
-        # self.other = {}
+        self.other = {}
         self._occupied_locations_set = set()
 
         self.rho = CONFIG['ACT2LOC_RHO']
@@ -364,14 +364,11 @@ class Act2Loc:
         elif act == 'W':
             loc = self.work
         else:
-            loc = GLOBAL_OTHER_MAP.get(act)
-            if loc is None:
-                new_loc = self.choose_location(od_matrix)
-                with GLOBAL_OTHER_LOCK:
-                    loc = GLOBAL_OTHER_MAP.get(act)
-                    if loc is None:
-                        GLOBAL_OTHER_MAP[act] = new_loc
-                        loc = new_loc
+            if act not in self.other:
+                loc = self.choose_location(od_matrix)
+                self.other[act] = loc
+            else:
+                loc = self.other[act]
 
         self.trajectory.append(loc)
         if act != 'H' and act != 'W':
