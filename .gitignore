@@ -2,6 +2,7 @@
 Tmp/
 __pycache__/
 model/
+Spatial_Interpolator/improve_ok/Data/environmental_similarity/csv/
 # *.csv
 # *.png
 *.pkl
