@@ -33,8 +33,8 @@ CONFIG = {
     'VALIDATION_VISUALIZATIONS_DIR': os.path.join(base_path, 'validation_visualizations'),
     
     # 时间范围配置
-    'VALIDATION_DATE_START': '2024-01-01',  # 验证数据开始时间
-    'VALIDATION_DATE_END': '2025-11-01',    # 验证数据结束时间
+    'VALIDATION_DATE_START': '2022-01-01',  # 验证数据开始时间
+    'VALIDATION_DATE_END': '2023-11-01',    # 验证数据结束时间
     
     # 数据处理配置
     'SLIDING_WINDOW_DAYS': 3,               # 滑动窗口天数

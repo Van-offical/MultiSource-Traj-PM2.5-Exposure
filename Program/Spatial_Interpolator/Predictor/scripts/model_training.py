@@ -401,7 +401,7 @@ def evaluate_and_save_results(results, station_name, test_dates):
                 'R2': result['r2']
             })
             
-            # 保存预测结果（特别是2025年11月的数据）
+            # 保存预测结果（特别是2023年11月的数据）
             # 确保test_dates和predictions长度一致
             y_test = result['y_test'] if 'y_test' in result else np.nan
             predictions = result['predictions']

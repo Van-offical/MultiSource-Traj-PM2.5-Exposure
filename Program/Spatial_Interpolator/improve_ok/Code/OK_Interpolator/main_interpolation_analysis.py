@@ -56,12 +56,12 @@ CONFIG = {
     # 数据处理配置
     'data_processing': {
         'model_selection': 'XGBoost',  # 选择的模型
-        'filter_year': 2024,      # 年份过滤
+        'filter_year': 2023,      # 年份过滤
         'filter_month': 10,        # 月份过滤
-        'default_start_date': '2024-10-07',  # 默认开始日期
-        'default_end_date': '2024-10-13',    # 默认结束日期
-        'analysis_start_date': '2024-10-14 00:00:00', # 分析开始日期
-        'analysis_end_date': '2024-10-21 00:00:00',   # 分析结束日期
+        'default_start_date': '2023-10-07',  # 默认开始日期
+        'default_end_date': '2023-10-13',    # 默认结束日期
+        'analysis_start_date': '2023-10-14 00:00:00', # 分析开始日期
+        'analysis_end_date': '2023-10-21 00:00:00',   # 分析结束日期
         'value_column': 'Actual'  # 使用的实际值列名
     }
 }
