@@ -5,3 +5,11 @@ model/
 # *.csv
 # *.png
 *.pkl
+*.tif
+*.shp
+*.dbf
+*.prj
+*.sbn
+*.sbx
+*.shx
+*.tiff
