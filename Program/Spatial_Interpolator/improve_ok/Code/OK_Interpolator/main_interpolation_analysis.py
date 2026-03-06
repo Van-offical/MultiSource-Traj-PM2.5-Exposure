@@ -55,13 +55,13 @@ CONFIG = {
     
     # 数据处理配置
     'data_processing': {
-        'model_selection': 'SVR',  # 选择的模型
-        'filter_year': 2025,      # 年份过滤
+        'model_selection': 'XGBoost',  # 选择的模型
+        'filter_year': 2024,      # 年份过滤
         'filter_month': 10,        # 月份过滤
-        'default_start_date': '2025-07-13',  # 默认开始日期
-        'default_end_date': '2025-07-19',    # 默认结束日期
-        'analysis_start_date': '2025-10-20 00:00:00', # 分析开始日期
-        'analysis_end_date': '2025-10-27 00:00:00',   # 分析结束日期
+        'default_start_date': '2024-10-07',  # 默认开始日期
+        'default_end_date': '2024-10-13',    # 默认结束日期
+        'analysis_start_date': '2024-10-14 00:00:00', # 分析开始日期
+        'analysis_end_date': '2024-10-21 00:00:00',   # 分析结束日期
         'value_column': 'Actual'  # 使用的实际值列名
     }
 }
@@ -102,6 +102,9 @@ class InterpolationAnalyzer:
         self.supplementary_sites = {}
         self.assigned_supplementary_values = pd.DataFrame()
         self.interpolation_data = pd.DataFrame()
+        # 添加用于存储前一个时间点数据的缓存
+        self.previous_valid_data = {}  # 存储前一个有效时间点的数据 {station_name: value}
+        self.last_valid_date = None  # 记录最后一个有效数据的时间点
         
         # 加载数据
         self.load_data()
@@ -844,6 +847,7 @@ class InterpolationAnalyzer:
         """
         # 1. 准备所有观测点数据（原始 + 补充站点）
         all_points = []
+        missing_data_stations = []  # 记录缺失数据的站点
         
         # 原始站点
         for _, row in self.station_info.iterrows():
@@ -856,6 +860,18 @@ class InterpolationAnalyzer:
                 if not matched.empty:
                     val = matched.iloc[0][CONFIG['data_processing']['value_column']]
                     all_points.append([x, y, val])
+                else:
+                    # 尝试使用前一个时间点的数据
+                    if station_name in self.previous_valid_data:
+                        val = self.previous_valid_data[station_name]
+                        all_points.append([x, y, val])
+                        missing_data_stations.append(station_name)
+                    else:
+                        # 如果没有前一个时间点的数据，使用该站点的平均值
+                        avg_val = pred_df[CONFIG['data_processing']['value_column']].dropna().mean()
+                        if not pd.isna(avg_val):
+                            all_points.append([x, y, avg_val])
+                            missing_data_stations.append(station_name)
         
         # 补充站点（如果需要）
         for _, sup_row in self.supplementary_sites.iterrows():
@@ -867,10 +883,44 @@ class InterpolationAnalyzer:
                 if not matched.empty:
                     val = matched.iloc[0][CONFIG['data_processing']['value_column']]
                     all_points.append([x, y, val])
-        
+                else:
+                    # 尝试使用前一个时间点的数据
+                    if grid_id in self.previous_valid_data:
+                        val = self.previous_valid_data[grid_id]
+                        all_points.append([x, y, val])
+                        missing_data_stations.append(f"sup_{grid_id}")
+                    else:
+                        # 如果没有前一个时间点的数据，使用该站点的平均值
+                        avg_val = sup_df[CONFIG['data_processing']['value_column']].dropna().mean()
+                        if not pd.isna(avg_val):
+                            all_points.append([x, y, avg_val])
+                            missing_data_stations.append(f"sup_{grid_id}")
+
         if len(all_points) < 3:
             print(f"时间 {date_str} 观测点不足，跳过")
             return np.full(region_size, np.nan)
+
+        # 更新前一个时间点的数据缓存
+        for point in all_points:
+            x, y, val = point
+            # 找到对应的站点名称
+            for _, row in self.station_info.iterrows():
+                station_name = row['station_name']
+                grid_id = row['grid_id']
+                px, py = self.get_gird_xy(grid_id)
+                if abs(px - x) < 1e-6 and abs(py - y) < 1e-6:
+                    self.previous_valid_data[station_name] = val
+                    break
+            # 检查是否是补充站点
+            for _, sup_row in self.supplementary_sites.iterrows():
+                grid_id = sup_row['similar_grid_id']
+                px, py = self.get_gird_xy(grid_id)
+                if abs(px - x) < 1e-6 and abs(py - y) < 1e-6:
+                    self.previous_valid_data[grid_id] = val
+                    break
+
+        if missing_data_stations:
+            print(f"时间 {date_str} 部分站点数据缺失，使用前一个时间点数据填充: {missing_data_stations}")
 
         points = np.array(all_points, dtype=np.float64)
         x_obs, y_obs, z_obs = points[:, 0], points[:, 1], points[:, 2]
@@ -911,6 +961,7 @@ class InterpolationAnalyzer:
         
         # 1. 准备所有观测点数据（原始 + 补充站点）
         all_points = []
+        missing_data_stations = []  # 记录缺失数据的站点
         
         # 原始站点
         for _, row in self.station_info.iterrows():
@@ -923,6 +974,18 @@ class InterpolationAnalyzer:
                 if not matched.empty:
                     val = matched.iloc[0][CONFIG['data_processing']['value_column']]
                     all_points.append([x, y, val])
+                else:
+                    # 尝试使用前一个时间点的数据
+                    if station_name in self.previous_valid_data:
+                        val = self.previous_valid_data[station_name]
+                        all_points.append([x, y, val])
+                        missing_data_stations.append(station_name)
+                    else:
+                        # 如果没有前一个时间点的数据，使用该站点的平均值
+                        avg_val = pred_df[CONFIG['data_processing']['value_column']].dropna().mean()
+                        if not pd.isna(avg_val):
+                            all_points.append([x, y, avg_val])
+                            missing_data_stations.append(station_name)
         
         # 补充站点（如果需要）
         for _, sup_row in self.supplementary_sites.iterrows():
@@ -934,10 +997,44 @@ class InterpolationAnalyzer:
                 if not matched.empty:
                     val = matched.iloc[0][CONFIG['data_processing']['value_column']]
                     all_points.append([x, y, val])
+                else:
+                    # 尝试使用前一个时间点的数据
+                    if grid_id in self.previous_valid_data:
+                        val = self.previous_valid_data[grid_id]
+                        all_points.append([x, y, val])
+                        missing_data_stations.append(f"sup_{grid_id}")
+                    else:
+                        # 如果没有前一个时间点的数据，使用该站点的平均值
+                        avg_val = sup_df[CONFIG['data_processing']['value_column']].dropna().mean()
+                        if not pd.isna(avg_val):
+                            all_points.append([x, y, avg_val])
+                            missing_data_stations.append(f"sup_{grid_id}")
         
         if len(all_points) < 1:  # IDW只需要一个点即可插值
             print(f"时间 {date_str} 观测点不足，跳过")
             return np.full(region_size, np.nan)
+
+        # 更新前一个时间点的数据缓存
+        for point in all_points:
+            x, y, val = point
+            # 找到对应的站点名称
+            for _, row in self.station_info.iterrows():
+                station_name = row['station_name']
+                grid_id = row['grid_id']
+                px, py = self.get_gird_xy(grid_id)
+                if abs(px - x) < 1e-6 and abs(py - y) < 1e-6:
+                    self.previous_valid_data[station_name] = val
+                    break
+            # 检查是否是补充站点
+            for _, sup_row in self.supplementary_sites.iterrows():
+                grid_id = sup_row['similar_grid_id']
+                px, py = self.get_gird_xy(grid_id)
+                if abs(px - x) < 1e-6 and abs(py - y) < 1e-6:
+                    self.previous_valid_data[grid_id] = val
+                    break
+
+        if missing_data_stations:
+            print(f"时间 {date_str} 部分站点数据缺失，使用前一个时间点数据填充: {missing_data_stations}")
 
         points = np.array(all_points, dtype=np.float64)
         x_obs, y_obs, z_obs = points[:, 0], points[:, 1], points[:, 2]

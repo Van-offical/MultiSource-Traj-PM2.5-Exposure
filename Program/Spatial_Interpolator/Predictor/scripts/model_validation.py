@@ -33,7 +33,7 @@ CONFIG = {
     'VALIDATION_VISUALIZATIONS_DIR': os.path.join(base_path, 'validation_visualizations'),
     
     # 时间范围配置
-    'VALIDATION_DATE_START': '2025-01-01',  # 验证数据开始时间
+    'VALIDATION_DATE_START': '2024-01-01',  # 验证数据开始时间
     'VALIDATION_DATE_END': '2025-11-01',    # 验证数据结束时间
     
     # 数据处理配置
@@ -70,7 +70,14 @@ CONFIG = {
     'POLLUTANT_COLUMNS': ['二氧化硫', '二氧化氮', '可吸入颗粒物', '一氧化碳', '臭氧', '细颗粒物'],
     
     # 模型名称列表
-    'MODEL_NAMES': ['XGBoost', 'RandomForest', 'LinearRegression', 'SVR', 'KNN', 'GradientBoosting'],
+    'MODEL_NAMES': [
+        'XGBoost', 
+        # 'RandomForest', 
+        # 'LinearRegression', 
+        # 'SVR', 
+        # 'KNN', 
+        # 'GradientBoosting'
+        ],
     
     # 文件扩展名配置
     'HOURLY_FILE_EXTENSION': '_hourly_prepared.csv',
